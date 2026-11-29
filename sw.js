@@ -1,5 +1,5 @@
 // Coolvarko Óra nyilvántartó service worker — új kiadásnál a verziót emeld!
-const CACHE = "coolvarko-oranyt-3.3.2";
+const CACHE = "coolvarko-oranyt-3.3.3";
 const SHELL = ["./", "./index.html", "./logo.png", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./badge-96.png", "./manifest.json"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

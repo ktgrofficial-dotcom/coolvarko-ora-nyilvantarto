@@ -1006,24 +1006,28 @@ const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.aut
 // ── Menetidő lekérése a projekt címéhez ──
 // Google: Routes API "Compute Routes" (Essentials, forgalom nélkül), a cím szövegesen is megadható.
 // OpenRouteService: ingyenes kulccsal; előbb a címet koordinátává alakítja, utána útvonalat számol.
-// OpenRouteService: az új cím api.heigit.org/openrouteservice (teljes kvóta); ha a böngészőből nem érhető el
-// (hálózati/CORS hiba vagy elutasítás), a régi api.openrouteservice.org címmel próbálja (ott kisebb a kvóta).
-const ORS_CIMEK=["https://api.heigit.org/openrouteservice","https://api.openrouteservice.org"];
-async function orsFetch(ut){
-  let utolso; const hibak=[];
-  for(const alap of ORS_CIMEK){
-    const nev=alap.includes("heigit")?"új cím":"régi cím";
-    try{ const r=await fetch(alap+ut); if(r.ok || (r.status!==401 && r.status!==403 && r.status<500)) return r; utolso=r; hibak.push(`${nev}: ${r.status}`); }
-    catch(e){ hibak.push(`${nev}: nem elérhető`); }
-  }
-  if(utolso instanceof Response && utolso.status===403) throw new Error(`Az OpenRouteService elutasította a kulcsot (${hibak.join(", ")}). Ellenőrizd, hogy a teljes kulcs be van-e másolva.`);
-  throw new Error(`Az OpenRouteService nem érhető el a böngészőből (${hibak.join(", ")}). Ha Brave böngészőt használsz, kapcsold ki ennél az oldalnál a pajzsot (oroszlán ikon a címsorban), és próbáld újra.`);
+// OpenRouteService (HeiGIT): a régi api.openrouteservice.org cím 2026 novemberében megszűnt.
+// Új címek: api.heigit.org/pelias/v1 (címkeresés) és api.heigit.org/openrouteservice/v2 (útvonal).
+// A böngészőből a kulcsot az Authorization fejlécben kell küldeni, az útvonalat POST-tal (így engedi a CORS).
+const ORS_ALAP="https://api.heigit.org";
+async function orsKer(ut, key, body){
+  let r;
+  try{ r=await fetch(ORS_ALAP+ut, body ? {method:"POST",headers:{"authorization":key,"content-type":"application/json"},body:JSON.stringify(body)} : {headers:{"authorization":key}}); }
+  catch(e){ throw new Error("Az OpenRouteService nem érhető el a böngészőből. Ellenőrizd az internetkapcsolatot; Brave böngészőnél kapcsold ki a pajzsot ennél az oldalnál."); }
+  if(r.status===401||r.status===403) throw new Error(`Az OpenRouteService elutasította a kulcsot (${r.status}). Ellenőrizd, hogy a teljes kulcs be van-e másolva.`);
+  if(r.status===429) throw new Error("Az OpenRouteService napi kerete elfogyott – próbáld később.");
+  if(!r.ok){ const t=await r.text().catch(()=>""); throw new Error(`OpenRouteService hiba: ${r.status} ${t.slice(0,120)}`); }
+  return r.json();
 }
 async function orsGeo(cim, key){
-  const r=await orsFetch(`/geocode/search?api_key=${encodeURIComponent(key)}&text=${encodeURIComponent(cim)}&boundary.country=HU&size=1`);
-  if(!r.ok) throw new Error(`OpenRouteService címkeresés: ${r.status}`);
-  const j=await r.json(), f=j.features?.[0]; if(!f) throw new Error(`Nem találom a címet: ${cim}`);
+  const j=await orsKer(`/pelias/v1/search?text=${encodeURIComponent(cim)}&boundary.country=HU&size=1`, key);
+  const f=j.features?.[0]; if(!f) throw new Error(`Nem találom a címet: ${cim}`);
   return {lnglat:f.geometry.coordinates, nev:f.properties?.label||cim};
+}
+async function orsUt(key, a, b){
+  const j=await orsKer("/openrouteservice/v2/directions/driving-car", key, {coordinates:[a,b]});
+  const s=j.routes?.[0]?.summary||j.features?.[0]?.properties?.summary; if(!s) throw new Error("Nem sikerült útvonalat számolni");
+  return {perc:Math.round((s.duration||0)/60), km:Math.round((s.distance||0)/100)/10};
 }
 // A következő munkanap adott órája (a Google a forgalmat a jövőbeli indulási időre becsüli)
 function kovMunkanap(hhmm){ const [h,m]=(hhmm||"06:30").split(":").map(Number); const d=new Date(); d.setDate(d.getDate()+1);
@@ -1036,12 +1040,6 @@ async function googleUt(key, honnan, hova, indul){
   if(!r.ok) throw new Error(`Google: ${j.error?.message||r.status}`);
   const rt=j.routes?.[0]; if(!rt) throw new Error(`A Google nem talált útvonalat: ${hova}`);
   return {perc:Math.round(parseInt(rt.duration)/60), km:Math.round((rt.distanceMeters||0)/100)/10};
-}
-async function orsUt(key, a, b){
-  const r=await orsFetch(`/v2/directions/driving-car?api_key=${encodeURIComponent(key)}&start=${a.join(",")}&end=${b.join(",")}`);
-  if(!r.ok) throw new Error(`OpenRouteService útvonal: ${r.status}`);
-  const j=await r.json(), s=j.features?.[0]?.properties?.summary; if(!s) throw new Error("Nem sikerült útvonalat számolni");
-  return {perc:Math.round(s.duration/60), km:Math.round(s.distance/100)/10};
 }
 // Eredmény: odaút (reggel, indulás → projekt) és visszaút (délután, projekt → indulás) percben
 async function menetido(cim){
