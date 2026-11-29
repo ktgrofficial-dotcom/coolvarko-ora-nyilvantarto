@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.8";
+const VERZIO = "3.9";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -815,7 +815,7 @@ function startAdminWatch(){ if(isAdmin() && !_modWatch){ _modWatch=FB.watch("mod
 // A telefon egyszer feliratkozik (token a "pushTokenek" gyűjteménybe kerül).
 // A kiküldést a GitHub Actions ütemezett feladata végzi (push/emlekezteto.mjs):
 // a beállított időpont után azoknak küld, akik aznap még nem szerepelnek a naplóban.
-const PUSH_ALAP = {be:false, ora:17, ismetles:3, szombat:false, adminOsszesito:true, vapid:""};
+const PUSH_ALAP = {jelzesErtesites:true, be:false, ora:17, ismetles:3, szombat:false, adminOsszesito:true, vapid:""};
 const pushCfg = () => ({...PUSH_ALAP, ...(S.push||{})});
 const pushTokenHelyi = () => ls.get("ck3_push",null); // {token, kie}
 const pushKie = () => isAdmin() ? "admin" : (S.user?.id||"");
@@ -917,6 +917,7 @@ function pushAdminKartya(){
     <div class="sub" style="font-size:12.5px;margin-top:6px">${(c.ismetles||3)>1?`${c.ora}:00-tól ${c.ora+(c.ismetles||3)-1}:00-ig óránként, legfeljebb ${c.ismetles||3}×`:`${c.ora}:00 után egyszer`}</div>
     ${sw("szombat","Szombaton is","Ha szombaton is szokott munka lenni")}
     ${sw("adminOsszesito","Összesítő nekem","Az utolsó emlékeztető után: ki nem rögzített, és ki jelezte, hogy nem dolgozott")}
+    ${sw("jelzesErtesites","Értesítés eltérő munkaidőről","Ha egy dolgozó órája a határnál többel eltér a csapatétól – az emlékeztetőtől függetlenül, a következő óránkénti futáskor")}
     <div class="hint" style="margin-top:12px">${ic("bell")}<div>${ut}<br/>Kéri (${dolg.length}): ${dolg.length?esc(dolg.join(", ")):"még senki"}${nincs.length?`<br/><span class="muted">Még nem kapcsolta be: ${esc(nincs.join(", "))}</span>`:""}${nemKer.length?`<br/><span class="muted">Nem kap emlékeztetőt (beugrós): ${esc(nemKer.join(", "))}</span>`:""}</div></div>
     <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:14px">Webes push kulcs ${c.vapid?"<span class='muted'>(megadva)</span>":"<span style='color:var(--amb)'>(hiányzik)</span>"}</summary>
       <div class="sub" style="margin:8px 0">Firebase konzol → Projekt beállításai → Cloud Messaging → Webes konfiguráció → Web Push tanúsítványok → „Kulcspár” (a hosszú nyilvános kulcs).</div>

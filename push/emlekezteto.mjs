@@ -56,6 +56,20 @@ async function main() {
   const kor = c.kuldesNap === MA ? Number(c.kuldesKor || 0) : 0; // ma eddig hány emlékeztető ment ki
   console.log(`Budapest: ${MA} ${ORA}:xx (${HETNAP}), mód: ${MOD}, eszköz: ${tokenek.length}, mai kör eddig: ${kor}/${ISM}`);
 
+  // ── Eltérő munkaidő jelzések az adminnak (minden futáskor, az emlékeztető beállításától függetlenül) ──
+  if (MOD !== "proba" && c.jelzesErtesites !== false) {
+    const jSnap = await db.collection(C("jelzesek")).where("kesz", "==", false).get();
+    const uj = jSnap.docs.filter(d => !d.data().ertesitve);
+    if (uj.length) {
+      const adminok = tokenek.filter(t => t.szerep === "admin");
+      const sor = d => { const j = d.data(); return `${j.nev} (${String(j.datum||"").slice(5).replace("-", ".")}., ${j.projekt}): ${String(j.ora).replace(".", ",")} óra, a csapat ${String(j.ref).replace(".", ",")} – ${j.perc} perc`; };
+      const body = (uj.length === 1 ? sor(uj[0]) : `${uj.length} új eltérés: ` + uj.map(sor).join(" · ")).slice(0, 300);
+      let ok = 0; for (const t of adminok) if (await kuld(t.id, { title: "Eltérő munkaidő", body, tag: "elteres-" + MA, url: URL_APP }) === "ok") ok++;
+      for (const d of uj) await d.ref.update({ ertesitve: true, ertesitveKor: new Date().toISOString(), ertesitettAdmin: ok }).catch(() => {});
+      console.log(`Eltérés-jelzés: ${uj.length} db, admin eszköz: ${ok}/${adminok.length}`);
+    }
+  }
+
   if (MOD === "proba") {
     let n = 0; for (const t of tokenek) if (await kuld(t.id, { title: "Coolvarko Óra nyilvántartó – próbaértesítés", body: `${szia(t.nev)} Ez egy próba értesítés, minden működik.`, tag: "proba", url: URL_APP }) === "ok") n++;
     console.log(`Próba elküldve: ${n}/${tokenek.length}`); return;

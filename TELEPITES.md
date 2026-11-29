@@ -1,4 +1,4 @@
-# Coolvarko Óra nyilvántartó (v3.6)
+# Coolvarko Óra nyilvántartó (v3.9)
 
 Órabéres munkaidő-nyilvántartó app, saját adatokkal. Ugyanazt a Firebase-projektet (`coolvarko-kft`) használja, mint a napidíjas napló, de minden adatát `v3_` kezdetű gyűjteményekbe írja: `v3_naplo`, `v3_munkasok`, `v3_projektek`, `v3_autok`, `v3_beallitasok`, `v3_modositasok`, `v3_pushTokenek`. A napidíjas napló adatait csak olvassa, és csak akkor, ha megnyomod az „Átmásolás a napidíjas naplóból” gombot.
 
@@ -88,16 +88,22 @@ A forgalmat figyelembe vevő útvonal a „Compute Routes Pro” díjkategória.
 
 Projektek → **Szerkesztés** → a Cím mezőben pontos cím → **Menetidő lekérése** → Mentés. Ha az idő nem reális, a „Kézi menetidő” mezőben felülírhatod.
 
-## 9. Napi emlékeztető (ha be akarod kapcsolni)
+## 9. Értesítések (napi emlékeztető + eltérő munkaidő az adminnak)
 
-Az emlékeztető alapból ki van kapcsolva. Ha a napidíjas napló is küld, a dolgozók két értesítést kapnak, ezért egyszerre csak az egyiket kapcsold be.
+Ugyanaz a rendszer, mint a napidíjas naplóban, de a saját (`v3_`) adataiból dolgozik. Az emlékeztető alapból KI van kapcsolva; az eltérés-értesítés az adminnak alapból BE.
 
-1. Repó → **Settings → Secrets and variables → Actions → New repository secret**. Név: `FIREBASE_SERVICE_ACCOUNT`, érték: ugyanaz a JSON, mint a napidíjas napló repójában.
-2. **cron-job.org:** másold le a meglévő feladatot, és a webcímben cseréld a repó nevét `coolvarko-ora-nyilvantarto`-ra:
-   `https://api.github.com/repos/ktgrofficial-dotcom/coolvarko-ora-nyilvantarto/actions/workflows/emlekezteto.yml/dispatches`
-   A fine-grained GitHub-tokennek erre a repóra is kell jogosultság (Actions: Read and write).
-3. Az app Beállításaiban kapcsold be az emlékeztetőt, és állítsd be az időpontot és az ismétlést.
-4. Próba: repó → **Actions → Napi emlékeztető (Óra nyilvántartó) → Run workflow** → mod: `proba`.
+1. **GitHub-titok:** repó → Settings → Secrets and variables → Actions → New repository secret. Név: `FIREBASE_SERVICE_ACCOUNT`, érték: ugyanaz a JSON, mint a napidíjas napló repójában (ha nincs meg: Firebase konzol → Projektbeállítások → Szolgáltatásfiókok → Új privát kulcs).
+2. **GitHub-token a cron-job.org-hoz:** github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens → a meglévő token → Repository access: add hozzá a `coolvarko-ora-nyilvantarto` repót, jogosultság: Actions: Read and write → Save.
+3. **cron-job.org:** a meglévő feladatot másold le (Clone), és módosítsd:
+   - Cím: `Óra nyilvántartó emlékeztető`
+   - URL: `https://api.github.com/repos/ktgrofficial-dotcom/coolvarko-ora-nyilvantarto/actions/workflows/emlekezteto.yml/dispatches`
+   - Ütemezés: minden óra 5. perce, **7–22 óra**, hétfő–szombat, Europe/Budapest (így az eltérés-jelzés napközben is kimegy)
+   - Fejlécek és törzs ugyanaz: `{"ref":"main","inputs":{"mod":"normal"}}`
+4. **Első futás kézzel:** repó → Actions → „Napi emlékeztető (Óra nyilvántartó)” → Run workflow → mod: `proba`. A napló végén „Próba elküldve: 0/0” – rendben, még senki nem iratkozott fel.
+5. **Admin feliratkozás:** a telefonodon nyisd meg az appot (telepítve a kezdőképernyőre), lépj be adminként → Beállítások → „Értesítés ezen az eszközön” → bekapcsolás → engedélyezés.
+6. **Beállítások → Automatikus emlékeztető:** kapcsold be, állítsd az időpontot és az ismétlést; „Értesítés eltérő munkaidőről” maradjon bekapcsolva.
+7. **Dolgozók:** a telefonjukon telepítik az appot, belépnek, és a Saját oldalon a „Kérsz emlékeztetőt? – Kérem” gombra bökve engedélyezik.
+8. **Napidíjas napló emlékeztetője:** ha átálltatok, ott kapcsold ki, különben a dolgozók két emlékeztetőt kapnak.
 
 ## 10. Telepítés a telefonokra
 

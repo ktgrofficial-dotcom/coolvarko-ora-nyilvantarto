@@ -2,9 +2,9 @@ name: Napi emlékeztető (Óra nyilvántartó)
 
 on:
   schedule:
-    # Óránként 13:07–21:07 UTC között (télen 14–22, nyáron 15–23 budapesti idő).
+    # Óránként 5:07–21:07 UTC (télen 6–22, nyáron 7–23 budapesti idő) – tartalék, a fő indító a cron-job.org.
     # A szkript maga dönti el, hogy elérkezett-e a beállított időpont, és naponta legfeljebb 3× küld (óránként).
-    - cron: "7 13-21 * * 1-6"
+    - cron: "7 5-21 * * 1-6"
   workflow_dispatch:
     inputs:
       mod:
