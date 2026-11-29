@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.7.1";
+const VERZIO = "3.8";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -447,7 +447,7 @@ function kmTerites(km, norma, ar, normaKtg){ return (Number(km)||0)*((Number(nor
 const NAV_UZEMAR = {"2026-01":{benzin:572,dizel:586},"2026-02":{benzin:560,dizel:572},"2026-03":{benzin:564,dizel:578},"2026-04":{benzin:565,dizel:590},
   "2026-05":{benzin:704,dizel:802},"2026-06":{benzin:698,dizel:731},"2026-07":{benzin:662,dizel:677},"2026-08":{benzin:580,dizel:592},
   "2026-09":{benzin:604,dizel:667},"2026-10":{benzin:605,dizel:681},"2026-11":{benzin:639,dizel:712},"2026-12":{benzin:644,dizel:723}};
-const ORA_ALAP = {rendesOra:8, tuloraPct:50, soforDij:2000, utasDij:1000, kerekites:15, szunetBe:false, szunetPerc:30, szunetFelett:6, tbDolgozo:false, szjaDolgozo:false, normaKtg:15, sajatSoforDij:true};
+const ORA_ALAP = {rendesOra:8, tuloraPct:50, soforDij:2000, utasDij:1000, kerekites:15, szunetBe:false, szunetPerc:30, szunetFelett:6, tbDolgozo:false, szjaDolgozo:false, normaKtg:15, sajatSoforDij:true, korrBe:true, korrTures:15};
 // TB / SZJA a munkavállalót terheli (Beállítások, mindenkire egyszerre): bejelentetteknél és egyéni vállalkozóknál
 // a TB-járulék és/vagy az SZJA levonódik a kifizetésből (r.levonas), a cég saját terhe (r.jarulek) ennyivel kisebb.
 // A szocho, a 30%-os minimum-járulékalap különbözete, az EV könyvelési díja és az alkalmi közteher a cégé marad.
@@ -459,6 +459,14 @@ function utIdoOV(odaPerc, visszaPerc, kerekites){ const p=(Number(odaPerc)||0)+(
 // Oda-vissza utazási idő órában: egy irány percben → ×2 → kerekítés (perc) → óra
 function utIdoOra(perc, kerekites){ const p=Number(perc)||0; if(p<=0) return 0; const k=Number(kerekites)||1; return Math.round(2*p/k)*k/60; }
 // Ki milyen minőségben utazott a bejegyzésben: "sofor" | "utas" | ""
+// Eltérés a csapat óráitól (ha mindenki magának rögzít): a többiek óráinak mediánjához hasonlít.
+//   eltérés ≤ tűrés → "igazit" (a csapatéhoz igazítjuk), eltérés > tűrés → "jelez" (jelentés az adminnak), egyezik → "ok".
+function elteresDontes(sajat, masok, turesPerc){
+  const L=(masok||[]).map(Number).filter(x=>x>0).sort((a,b)=>a-b); if(!L.length) return {tipus:"ok"};
+  const ref = L.length%2 ? L[(L.length-1)/2] : (L[L.length/2-1]+L[L.length/2])/2, perc=Math.round(Math.abs(Number(sajat)-ref)*60);
+  if(perc===0) return {tipus:"ok", ref, perc};
+  return {tipus: perc<=(Number(turesPerc)||0) ? "igazit" : "jelez", ref, perc};
+}
 const vanSajatId = id => String(id||"").startsWith("sajat");
 function utSzerep(n, nev){ const a=n?.utazas?.autok||[]; if(a.some(x=>(x.sofor||"").trim()===nev && x.soforDij!==false)) return "sofor"; if(a.some(x=>(x.sofor||"").trim()===nev)) return ""; if(a.some(x=>(x.utasok||[]).some(u=>(u||"").trim()===nev))) return "utas"; return ""; }
 function oraberOf(w, m){ const ob=Number(w?.oraber??m?.oraber??0); return ob>0 ? ob : Number(w?.napidij??m?.napidij??0)/8; }
@@ -801,7 +809,7 @@ function belep(u){
 }
 window.kilep = () => { S.user=null; S.modal=null; ls.del("ck3_session"); ss.del("ck3_admin"); render(); };
 let _modWatch=null;
-function startAdminWatch(){ if(isAdmin() && !_modWatch){ _modWatch=FB.watch("modositasok",d=>{S.modositasok=d;render();},"mikor"); FB.watch("pushTokenek",d=>{S.pushTokenek=d;render();}); } }
+function startAdminWatch(){ if(isAdmin() && !_modWatch){ _modWatch=FB.watch("modositasok",d=>{S.modositasok=d;render();},"mikor"); FB.watch("jelzesek",d=>{S.jelzesek=d;render();}); FB.watch("pushTokenek",d=>{S.pushTokenek=d;render();}); } }
 
 // ═══════════════ PUSH ÉRTESÍTÉS ═══════════════
 // A telefon egyszer feliratkozik (token a "pushTokenek" gyűjteménybe kerül).
@@ -1236,6 +1244,9 @@ function oraKartya(){
     <div class="sub" style="font-size:12.5px;margin-bottom:6px">Mindenkire egyszerre vonatkozik (bejelentettek és egyéni vállalkozók). Bekapcsolva levonódik a kifizetésből, a cég költsége ennyivel kisebb. A szocho, az alkalmi közteher és az EV könyvelési díja a cégé marad. Csak az ezután rögzített napokra hat.</div>
     <div class="tgl"><div><div style="font-weight:700;font-size:14.5px">TB-járulékot a munkavállaló fizeti</div><div class="sub" style="font-size:12.5px;margin-top:2px">18,5%</div></div><button class="switch ${c.tbDolgozo?"on":""}" onclick="oraBeallit({tbDolgozo:${!c.tbDolgozo}})"></button></div>
     <div class="tgl"><div><div style="font-weight:700;font-size:14.5px">SZJA-t a munkavállaló fizeti</div><div class="sub" style="font-size:12.5px;margin-top:2px">15% (25 év alattiaknál és kedvezménynél a mentes rész nem vonódik le)</div></div><button class="switch ${c.szjaDolgozo?"on":""}" onclick="oraBeallit({szjaDolgozo:${!c.szjaDolgozo}})"></button></div>
+    <div class="sep"></div>
+    <div class="tgl"><div><div style="font-weight:700;font-size:14.5px">Eltérő munkaidő kezelése</div><div class="sub" style="font-size:12.5px;margin-top:2px">Ha a dolgozó maga rögzít, és az órája eltér a csapat aznapi óráitól: kis eltérésnél automatikusan a csapatéhoz igazít, nagynál jelzi az adminnak (Áttekintés)</div></div><button class="switch ${c.korrBe!==false?"on":""}" onclick="oraBeallit({korrBe:${c.korrBe===false}})"></button></div>
+    ${c.korrBe!==false?`<label class="lbl">Automatikus igazítás határa</label><div class="seg" style="margin-bottom:12px">${[15,30,45,60].map(k=>`<button class="${Number(c.korrTures)===k?"on":""}" onclick="oraBeallit({korrTures:${k}})">${k} perc</button>`).join("")}</div>`:""}
     <button class="btn p full" style="margin-top:8px" onclick="oraMent()">${ic("check","sm")} Mentés</button>
     <div class="hint" style="margin-top:12px">${ic("info")}<div>A napi ${c.rendesOra} óra feletti munka ${c.tuloraPct}%-os pótlékkal számít (Mt. 143. §: rendkívüli munkaidőre legalább 50%, kivéve ha munkaszerződés vagy kollektív szerződés mást enged). Az utazási idő nem számít bele a túlórába. Ha valaki korábban hazamegy, csak a ledolgozott órák számítanak.${c.szunetBe?` Ebédszünet: ${c.szunetPerc} perc, ha az aznapi jelenlét ${Number(c.szunetFelett)||6} óránál több (Mt. 103. §: a munkaközi szünet nem munkaidő).`:""}</div></div></div>`;
 }
@@ -1361,7 +1372,7 @@ function crewRows(p,names){
     return `<div class="cw ${on?"on":""}" onclick="crewTog('${p}',${i})">
       <div class="check">${on?ic("check"):""}</div>
       <div class="nm"><b>${esc(n)}</b><span>${esc(m?.szakma||(m?"":"régi név"))}</span></div>
-      ${on?`<div class="step" onclick="event.stopPropagation()"><button onclick="crewOra('${p}',${i},-0.5)">${ic("minus","sm")}</button><div class="v num">${o.tagok[n]}</div><button onclick="crewOra('${p}',${i},0.5)">${ic("plus","sm")}</button></div>`:""}
+      ${on?`<div class="step" onclick="event.stopPropagation()"><button onclick="crewOra('${p}',${i},-0.25)">${ic("minus","sm")}</button><div class="v num">${o.tagok[n]}</div><button onclick="crewOra('${p}',${i},0.25)">${ic("plus","sm")}</button></div>`:""}
     </div>`;}).join("");
 }
 window.crewRefresh = p => { const el=document.getElementById("crew-"+p); const names=crewNames(p); S._crew[p]=names; if(el) el.innerHTML=crewRows(p,names); };
@@ -1448,16 +1459,32 @@ window.mentes = async (megerositve) => {
   const ut=utazasDoc(f);
   if(!megerositve){ const u=utkozesek(f.datum,f.tagok,null,ut); if(u.length){ openModal("utkozes",{u,cb:"mentes(true)"}); return; } }
   S.modal=null;
+  // Ha a dolgozó maga rögzít: összevetés a csapat azonos napi, azonos projektes bejegyzéseivel
+  const korr=[], jelez=[], c=oraCfg();
+  if(S.user?.role==="worker" && c.korrBe!==false){
+    const tobbiek=S.naplo.filter(n=>n.datum===f.datum && n.projekt===f.projekt);
+    Object.entries(f.tagok).forEach(([nev,o])=>{
+      const masok=tobbiek.flatMap(n=>(n.brigad||[]).filter(w=>(w.nev||"").trim()!==nev).map(w=>wOra(w)));
+      const d=elteresDontes(o,masok,c.korrTures);
+      if(d.tipus==="igazit"){ korr.push({nev,eredeti:o,uj:d.ref}); f.tagok[nev]=d.ref; }
+      else if(d.tipus==="jelez") jelez.push({nev,ora:o,ref:d.ref,perc:d.perc});
+    });
+  }
   const doc={datum:f.datum, projekt:f.projekt, megjegyzes:(f.megj||"").trim(),
     brigad:Object.entries(f.tagok).map(([nev,o])=>({nev,munkaorák:o,...snapshot(munkas(nev))})),
     utazas:ut, beosztas:(()=>{ const b=beosztas(f); return {indulas:b.ind, erkezes:b.erk, vege:b.vege, haza:b.haza}; })(),
-    rogzitette:userName(), rogzitve:new Date().toISOString()};
+    rogzitette:userName(), rogzitve:new Date().toISOString(), ...(korr.length?{korrekcio:korr}:{}), ...(jelez.length?{elteres:jelez}:{})};
   try{
-    await iras(FB.add("naplo",doc));
+    const ref={id:"n"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}; // az azonosító kell a jelzéshez, offline is
+    await iras(FB.set("naplo",ref.id,doc));
+    if(korr.length) FB.add("modositasok",{naploId:ref?.id||"",datum:f.datum,projekt:f.projekt,ki:"automatikus igazítás",mikor:new Date().toISOString(),valtozas:korr.map(k=>`${k.nev}: ${k.eredeti} → ${k.uj} óra (a csapat óráihoz igazítva, ${Math.round(Math.abs(k.eredeti-k.uj)*60)} perc eltérés)`),tipus:"korrekcio"}).catch(console.error);
+    jelez.forEach(j=>FB.add("jelzesek",{naploId:ref?.id||"",datum:f.datum,projekt:f.projekt,nev:j.nev,ora:j.ora,ref:j.ref,perc:j.perc,ki:userName(),mikor:new Date().toISOString(),kesz:false}).catch(console.error));
     tavolTorolMunkaMiatt(f.datum, Object.keys(f.tagok));
     const keep={datum:f.datum,projekt:f.projekt};
     S.form=freshForm(); S.form.datum=keep.datum; S.form.projekt=keep.projekt;
-    toast(S.online?"Mentve":"Mentve – szinkronizál, amint lesz térerő");
+    toast(korr.length?`Mentve – az órád a csapatéhoz igazítva (${korr.map(k=>`${String(k.eredeti).replace(".",",")} → ${String(k.uj).replace(".",",")}`).join(", ")})`
+      : jelez.length?`Mentve – az órád eltér a csapatétól (${jelez.map(j=>`${j.perc} perc`).join(", ")}), az admin megnézi`
+      : S.online?"Mentve":"Mentve – szinkronizál, amint lesz térerő");
   }catch(e){}
 };
 
@@ -1633,6 +1660,24 @@ function tavolSav(datum){
 }
 
 // ═══════════════ ÁTTEKINTÉS (admin) ═══════════════
+// ── Eltérés-jelzések az adminnak ──
+function jelzesKartya(){
+  if(!isAdmin()) return "";
+  const L=(S.jelzesek||[]).filter(j=>!j.kesz).sort((a,b)=>(b.datum||"").localeCompare(a.datum||""));
+  if(!L.length) return "";
+  return `<div class="card" style="margin-bottom:14px;border-color:var(--amb)"><div class="card-h"><div><div class="h2">Eltérő munkaidő – ${L.length} jelzés</div><div class="sub">A dolgozó órája ${oraCfg().korrTures} percnél többel eltér a csapat aznapi óráitól</div></div></div>
+    <div class="list">${L.map(j=>`<div class="li" style="flex-wrap:wrap"><div class="grow" style="min-width:200px"><div class="main-t">${esc(j.nev)} – ${fmtShort(j.datum)}, ${esc(j.projekt)}</div><div class="sub-t">Ő ${String(j.ora).replace(".",",")} órát írt, a csapat ${String(j.ref).replace(".",",")} órát (${j.perc} perc eltérés)</div></div>
+      <div class="row" style="gap:6px"><button class="btn s sm" onclick="jelzesIgazit('${j.id}')">Csapatéhoz igazít</button><button class="btn g sm" onclick="jelzesKesz('${j.id}')">Rendben, marad</button></div></div>`).join("")}</div></div>`;
+}
+window.jelzesKesz = async id => { try{ await iras(FB.upd("jelzesek",id,{kesz:true,lezarta:userName(),lezarva:new Date().toISOString(),dontes:"marad"})); toast("Lezárva"); }catch(x){} };
+window.jelzesIgazit = async id => {
+  const j=(S.jelzesek||[]).find(x=>x.id===id); if(!j) return;
+  const n=S.naplo.find(x=>x.id===j.naploId); if(!n){ toast("A bejegyzés már nem található",false); return; }
+  const brigad=(n.brigad||[]).map(w=>(w.nev||"").trim()===j.nev?{...w,munkaorák:j.ref}:w);
+  try{ await iras(FB.upd("naplo",n.id,{brigad,modositva:new Date().toISOString(),modositotta:userName()}));
+    FB.add("modositasok",{naploId:n.id,datum:n.datum,projekt:n.projekt,ki:userName(),mikor:new Date().toISOString(),valtozas:[`${j.nev}: ${j.ora} → ${j.ref} óra (eltérés-jelzés alapján a csapatéhoz igazítva)`],tipus:"javitas"}).catch(console.error);
+    await FB.upd("jelzesek",id,{kesz:true,lezarta:userName(),lezarva:new Date().toISOString(),dontes:"igazitva"}); toast("Igazítva"); }catch(x){}
+};
 function vAttekintes(){
   const p=per("att"), rows=koltsegek().filter(r=>inPer(r.datum,p)), t=tot(rows);
   const napok=uniq(rows.map(r=>r.datum)).length;
@@ -1647,6 +1692,7 @@ function vAttekintes(){
   ${(()=>{ const cur=thisMonth(), L=S.munkasok.filter(m=>m.aktiv!==false&&m.jogviszony==="bejelentett"&&m.szjaOk==="25"&&m.szuletes).map(m=>({m,h:huszonotHatar(m.szuletes)})).filter(x=>x.h>=cur&&x.h<=hoLep(cur,2));
     return L.length?`<div class="hint warn" style="margin-bottom:14px">${ic("alert")}<div><b>25 év alatti SZJA-mentesség lejár:</b><br/>${L.map(x=>`${esc(x.m.nev)} – ${x.h.slice(0,4)}. ${HONAPOK[+x.h.slice(5)-1]} az utolsó mentes hónap, utána SZJA-t kell vonni (az app magától átvált)`).join("<br/>")}</div></div>`:""; })()}
   ${kulcs(today().slice(0,4),S.kulcsok).becsult?`<div class="hint warn" style="margin-bottom:14px">${ic("alert")}<div><b>Add meg a ${today().slice(0,4)}. évi minimálbért és garantált bérminimumot.</b> Addig a ${kulcs(today().slice(0,4),S.kulcsok).forras}. évi értékekkel számol az app. <a href="#" style="color:var(--acc-t);font-weight:700" onclick="go('beallitasok');return false">Beállítások →</a></div></div>`:""}
+  ${jelzesKartya()}
   <div class="kpis">
     <div class="kpi hl"><div class="k">${ic("wallet")}Bérköltség</div><div class="v num">${ft(t.ossz)}</div></div>
     <div class="kpi"><div class="k">${ic("clock")}Munkaóra</div><div class="v num">${ora(t.ora)}</div></div>
@@ -2407,6 +2453,9 @@ const PROBAK = [
   {nev:"Km-térítés: 82,4 km × (6,7 l/100 km × 723 Ft + 15 Ft)", f:()=>Math.round(kmTerites(82.4,6.7,723,15)), v:5228},
   {nev:"Saját autó: a km-térítés a vezetőé, a keresetbe nem számít (zseb változatlan)", f:()=>{ const r=szamol([{id:"a",datum:"2026-11-10",projekt:"A",utazas:{ido:1.5,autok:[{auto:"sajat-x",sofor:"X",utasok:["Y"],kmDij:5228}]},brigad:[{nev:"X",munkaorák:8,oraber:3000},{nev:"Y",munkaorák:8,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"},{nev:"Y",jogviszony:"alkalmi"}],{},"2026-11"); return Math.round(r[0].zseb)*1000000+Math.round(r[0].kmDij)+Math.round(r[1].kmDij)*1000; }, v:27000*1000000+5228},
   {nev:"Saját autó, sofőrdíj kikapcsolva: a vezető csak km-térítést kap", f:()=>szamol([{id:"a",datum:"2026-11-10",projekt:"A",utazas:{ido:1.5,autok:[{auto:"sajat-x",sofor:"X",utasok:[],kmDij:5228,soforDij:false}]},brigad:[{nev:"X",munkaorák:8,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-11")[0].utDij, v:0},
+  {nev:"Eltérés 15 percen belül (6,75 óra vs. csapat 6,5) → automatikus igazítás", f:()=>elteresDontes(6.75,[6.5,6.5],15).tipus==="igazit"?1:0, v:1},
+  {nev:"Eltérés 15 perc felett (8 óra vs. csapat 6,5) → jelentés az adminnak, 90 perc", f:()=>{ const d=elteresDontes(8,[6.5,6.5,7],15); return d.tipus==="jelez"?d.perc:0; }, v:90},
+  {nev:"Nincs még más bejegyzés erre a napra → nincs teendő", f:()=>elteresDontes(7,[],15).tipus==="ok"?1:0, v:1},
   // ── v3: órabér, túlóra, utazás ──
   {nev:"Órabér: 6 óra × 3 000 Ft (korábban hazament, nincs napi minimum)", f:()=>szamol([{id:"a",datum:"2026-11-10",projekt:"A",brigad:[{nev:"X",munkaorák:6,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-11")[0].zseb, v:18000},
   {nev:"Túlóra: 10 óra × 3 000 Ft + 2 óra × 50% pótlék", f:()=>szamol([{id:"a",datum:"2026-11-10",projekt:"A",brigad:[{nev:"X",munkaorák:10,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-11")[0].zseb, v:33000},
