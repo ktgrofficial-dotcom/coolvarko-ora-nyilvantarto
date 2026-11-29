@@ -1,4 +1,4 @@
-# Coolvarko Óra nyilvántartó (v3.3)
+# Coolvarko Óra nyilvántartó (v3.6)
 
 Órabéres munkaidő-nyilvántartó app, saját adatokkal. Ugyanazt a Firebase-projektet (`coolvarko-kft`) használja, mint a napidíjas napló, de minden adatát `v3_` kezdetű gyűjteményekbe írja: `v3_naplo`, `v3_munkasok`, `v3_projektek`, `v3_autok`, `v3_beallitasok`, `v3_modositasok`, `v3_pushTokenek`. A napidíjas napló adatait csak olvassa, és csak akkor, ha megnyomod az „Átmásolás a napidíjas naplóból” gombot.
 
@@ -54,6 +54,8 @@ Ha a szabályaid most mindent engedélyeznek, nincs teendő.
 - Ebédszünet levonása: be/ki, és a szünet hossza (20/30/45/60 perc). 6 óra jelenlét felett vonja le.
 
 - **Adó és járulék – ki fizeti?** Két kapcsoló, mindenkire egyszerre: „TB-járulékot a munkavállaló fizeti” és „SZJA-t a munkavállaló fizeti”. Bejelentetteknél és egyéni vállalkozóknál levonódik a kifizetésből, a cég költsége ennyivel kisebb. A szocho, az alkalmi közteher és az EV könyvelési díja a cégé marad. Csak az ezután rögzített napokra hat.
+
+**Saját autó km-térítése:** kiküldetési rendelvény szerinti, adómentes elszámolás: km (a projekt távolsága oda-vissza) × fogyasztási alapnorma (60/1992. Korm. r., a vezető autójának üzemanyaga és hengerűrtartalma alapján – Munkavállalók) × NAV havi üzemanyagár + 15 Ft/km általános normaköltség. A 2026-os NAV-árak beépítve; új hónapra a Beállításokban írd be a nav.gov.hu-n közzétett árat. Kapcsoló: a saját autó vezetője sofőrdíjat is kap-e.
 
 **Céges autók:** autótípus (kötelező), rendszám (nem kötelező). A rögzítésnél a „Saját autóval” gomb mindig elérhető: aki a saját autójával ment, sofőrdíjat kap, a vele utazók utasdíjat.
 
