@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.3";
+const VERZIO = "3.4";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -909,6 +909,31 @@ function pushAdminKartya(){
 // a mentéskor rögzíti, így egy későbbi díjváltozás a korábbi napokat nem írja át.
 const TERKEP_ALAP = {indulas:"Várpalota", terkep:"google", googleKey:"", orsKey:"", reggel:"06:30", delutan:"16:00"};
 const oraCfg = () => ({...ORA_ALAP, ...TERKEP_ALAP, ...(S.ora||{})});
+// Óránkénti kereset a mostani beállításokkal (Munkavállalók oldal): a havi adót/járulékot teljes hónapra vetítve
+// osztja órákra (bejelentettnél a munkanapok × napi óra, EV-nél munkanapok × 8 óra, alkalminál a napi közteher ÷ 8).
+//   kézhez = órabér − a munkavállalótól levont TB/SZJA;  bruttó = kézhez + a munkavállaló TB-je és SZJA-ja (bárki fizeti);
+//   cég költsége = órabér + minden adó, járulék − a levont rész. Túlóra, utazás és ebédszünet nélkül.
+function oraKereset(m){
+  const ob=oraberOf({},m); if(!(ob>0)) return null;
+  const c=oraCfg(), ho=thisMonth(), ev=ho.slice(0,4), mn=munkanapok(ho)||21, nap=Number(c.rendesOra)||8;
+  const model=modelAt(m,today())?.model||modelOf(m); let ossz=0, emp=0, D=0, h=1;
+  if(model?.jogviszony==="bejelentett"){
+    const H=bejelentettHavi(model,ev,S.kulcsok,ho,1), napiOra=(Number(model.munkaido)||8)+(model.k2?Number(model.k2.munkaido)||0:0);
+    h=mn*Math.min(8,napiOra); ossz=H.ossz; emp=H.tb-(H.kTb||0)+H.szja-(H.kSzja||0);
+    D=(c.tbDolgozo?H.tb-(H.kTb||0):0)+(c.szjaDolgozo?H.szja-(H.kSzja||0):0);
+  } else if(model?.jogviszony==="ev"){
+    const H=evHaviSzamol(model,ev,[{ho,Z:ob*8*mn}],S.kulcsok)[ho]||{}; h=mn*8; ossz=H.ossz||0; emp=(H.tb||0)+(H.szja||0);
+    D=(c.tbDolgozo?H.tb||0:0)+(c.szjaDolgozo?H.szja||0:0);
+  } else if(model?.jogviszony==="alkalmi"){ ossz=efoNapi(ev,S.kulcsok); h=8; }
+  else return {kezhez:ob, brutto:null, koltseg:null, nap};
+  const kezhez=ob-D/h;
+  return {kezhez, brutto:kezhez+emp/h, koltseg:ob+(ossz-D)/h, nap, levon:D>0.5};
+}
+function keresetSor(m){
+  const k=oraKereset(m); if(!k) return "";
+  const cel=(cim,v,kiemel)=>v==null?"":`<div style="flex:1;min-width:0;padding:8px 10px;border-radius:12px;background:var(--s2)"><div class="sub" style="font-size:11.5px">${cim}</div><div class="num" style="font-weight:${kiemel?800:700};font-size:14.5px">${ft(v)}<span class="muted" style="font-weight:500;font-size:12px">/óra</span></div><div class="sub num" style="font-size:11.5px">${ft(v*k.nap)} / ${k.nap} órás nap</div></div>`;
+  return `<div class="row" style="gap:6px;margin-top:10px;align-items:stretch">${cel(k.levon?"Kézhez (levonás után)":"Kézhez",k.kezhez,1)}${cel("Bruttó",k.brutto)}${cel("Cég költsége",k.koltseg)}</div>`;
+}
 const aktivAutok = () => S.autok.filter(a=>a.aktiv!==false).sort((a,b)=>(a.tipus||"").localeCompare(b.tipus||"","hu"));
 const autoNev = a => a ? `${a.tipus||"Autó"}${a.rendszam?` (${a.rendszam})`:""}` : "törölt autó";
 // "Saját autóval": nem a céges autók közül; az azonosító "sajat-…", így egy napon több ember is mehet a saját autójával
@@ -1707,7 +1732,7 @@ function vMunkavallalok(){
     <button class="btn p" onclick="mvSzerk()">${ic("plus")} Új munkavállaló</button></div>
     <div class="seg" style="margin-bottom:16px;max-width:340px"><button class="${tab!=="inakt"?"on":""}" onclick="S.mvTab='akt';render()">Aktív</button><button class="${tab==="inakt"?"on":""}" onclick="S.mvTab='inakt';render()">Nem dolgozik nálunk</button></div>`;
   if(!L.length) return h+`<div class="card empty">${ic("users")}<div>Nincs ilyen munkavállaló</div></div>`;
-  h+=`<div class="grid2">`;
+  h+=`<div class="hint" style="margin-bottom:14px">${ic("info")}<div>Óránkénti és napi kereset a mostani adóbeállításokkal${oraCfg().tbDolgozo||oraCfg().szjaDolgozo?` (${[oraCfg().tbDolgozo&&"TB",oraCfg().szjaDolgozo&&"SZJA"].filter(Boolean).join(" és ")} a munkavállalót terheli)`:" (minden adót a cég fizet)"}, teljes hónapot ledolgozva, túlóra és utazás nélkül. Bruttó = kézhez + a munkavállaló TB-je és SZJA-ja.</div></div><div class="grid2">`;
   L.forEach(m=>{ const i=S.munkasok.indexOf(m), r=rows.filter(x=>x.nev===m.nev), o=r.reduce((s,x)=>s+x.ora,0);
     h+=`<div class="card" style="margin:0"><div class="row"><div class="av" style="width:46px;height:46px;border-radius:15px">${esc(initials(m.nev))}</div>
       <div class="grow" style="min-width:0"><div style="font-weight:800;font-size:15.5px">${esc(m.nev)}</div><div class="sub" style="font-size:12.5px;margin-top:1px">${esc(m.szakma||"—")} · ${m.jogviszony?tipusNev(tipusBol(m.jogviszony,m.besorolas||(String(m.tipus).endsWith("seged")?"seged":"szak"))):tipusNev(m.tipus)}</div></div>
@@ -1720,6 +1745,7 @@ function vMunkavallalok(){
         <span class="badge">Ebben a hónapban: ${ora(o)}</span>
         ${berBadge(m)}
       </div>
+      ${keresetSor(m)}
       <button class="btn s sm" style="margin-top:12px" onclick="openModal('jelenlet',{id:'${m.id}'})">${ic("cal","sm")} Jelenlét</button>
     </div>`; });
   return h+`</div>`;
