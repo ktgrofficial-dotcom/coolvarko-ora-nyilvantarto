@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.9.1";
+const VERZIO = "3.9.2";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -2524,7 +2524,7 @@ window.berPDF = () => {
     const byP=sumBy(r,"projekt"); const pt={}; r.forEach(x=>x.potlekTagok.forEach(n=>pt[n]=(pt[n]||0)+1));
     const napok=uniq(r.map(x=>x.datum)).length;
     return `<div class="page">${pdfFej(nev,`Munkaidő-elszámoló · ${perLabel(p)} · ${tipusNev(m?.tipus||r[0]?.tipus)}`)}
-      <div class="k"><div><span>Munkanap</span><b>${napok}</b></div><div><span>Munkaóra</span><b>${(Math.round(t.ora*10)/10).toLocaleString("hu-HU")}</b></div><div><span>Projekt</span><b>${byP.length}</b></div><div><span>Nettó összesen</span><b>${ft(t.kezhez)}</b></div></div>
+      <div class="k"><div><span>Munkanap</span><b>${napok}</b></div><div><span>Munkaóra</span><b>${(Math.round(t.ora*100)/100).toLocaleString("hu-HU")}</b></div><div><span>Projekt</span><b>${byP.length}</b></div><div><span>Nettó összesen</span><b>${ft(t.kezhez)}</b></div></div>
       <h2>Elszámolás</h2><table><tr><th>Tétel</th><th class="r">Összeg</th></tr>
         ${(()=>{ const ob=uniq(r.map(x=>Math.round(x.oraber*100)/100)), sof=r.filter(x=>x.utSzerep==="sofor"), ut=r.filter(x=>x.utSzerep==="utas"), s1=(L,f)=>L.reduce((s,x)=>s+x[f],0), h1=x=>(Math.round(x*100)/100).toLocaleString("hu-HU"), d1=L=>{const u=uniq(L.map(x=>x.utDijOra));return u.length===1?` × ${ft(u[0])}/óra`:"";};
           return (t.szunet>1e-9?`<tr><td>Ebédszünet levonva: ${h1(t.jelen)} óra jelenlét − ${h1(t.szunet)} óra</td><td class="r">–</td></tr>`:"")+`<tr><td>Munkabér (${h1(t.ora)} óra${ob.length===1?` × ${ft(ob[0])}/óra`:""})</td><td class="r">${ft(t.munkaber)}</td></tr>`
@@ -2535,8 +2535,9 @@ window.berPDF = () => {
         ${t.levonas>0.5?`<tr><td>Kereset összesen</td><td class="r">${ft(t.zseb+t.potlek)}</td></tr><tr><td>Levonva:${t.levTb>0.5?` TB-járulék ${ft(t.levTb)}`:""}${t.levSzja>0.5?`${t.levTb>0.5?" +":""} SZJA ${ft(t.levSzja)}`:""}</td><td class="r">−${ft(t.levonas)}</td></tr>`:""}
         ${t.kmDij>0.5?`<tr><td>Saját autó km-térítése (adómentes): ${r.filter(x=>x.kmDij).length} nap</td><td class="r">${ft(t.kmDij)}</td></tr>`:""}
         <tr class="t"><td>Kifizetés összesen (kézhez)</td><td class="r">${ft(t.kezhez)}</td></tr></table>
-      <h2>Projektenként</h2><table><tr><th>Projekt</th><th class="r">Nap</th><th class="r">Óra</th></tr>${byP.map(x=>`<tr><td>${esc(x.k)}</td><td class="r">${x.napok.size}</td><td class="r">${Math.round(x.ora*10)/10}</td></tr>`).join("")}</table>
-      <h2>Napi részletezés</h2><table><tr><th>Dátum</th><th>Projekt</th>${t.szunet>1e-9?`<th class="r">Jelenlét</th><th class="r">Szünet</th>`:""}<th class="r">Munkaóra</th><th class="r">Túlóra</th><th>Utazás</th><th class="r">Nettó</th></tr>${r.map(x=>`<tr><td>${fmtDay(x.datum)}</td><td>${esc(x.projekt)}</td>${t.szunet>1e-9?`<td class="r">${String(x.jelen).replace(".",",")}</td><td class="r">${x.szunet>1e-9?(Math.round(x.szunet*100)/100).toLocaleString("hu-HU"):""}</td>`:""}<td class="r">${(Math.round(x.ora*100)/100).toLocaleString("hu-HU")}</td><td class="r">${x.tulora?(Math.round(x.tulora*100)/100).toLocaleString("hu-HU"):""}</td><td>${x.utSzerep?`${x.utSzerep==="sofor"?"sofőr":"utas"}, ${String(x.utOra).replace(".",",")} óra`:""}</td><td class="r">${ft(x.zseb+x.potlek)}</td></tr>`).join("")}</table>
+      <h2>Projektenként</h2><table><tr><th>Projekt</th><th class="r">Nap</th><th class="r">Óra</th></tr>${byP.map(x=>`<tr><td>${esc(x.k)}</td><td class="r">${x.napok.size}</td><td class="r">${(Math.round(x.ora*100)/100).toLocaleString("hu-HU")}</td></tr>`).join("")}</table>
+      <h2>Napi részletezés</h2><table><tr><th>Dátum</th><th>Projekt</th>${t.szunet>1e-9?`<th class="r">Jelenlét</th><th class="r">Szünet</th>`:""}<th class="r">Munkaóra</th><th class="r">Túlóra</th><th>Utazás</th><th class="r">Kereset</th>${t.levonas>0.5?`<th class="r">Levonás</th>`:""}${t.kmDij>0.5?`<th class="r">Km-térítés</th>`:""}<th class="r">Kézhez</th></tr>${r.map(x=>`<tr><td>${fmtDay(x.datum)}</td><td>${esc(x.projekt)}</td>${t.szunet>1e-9?`<td class="r">${String(x.jelen).replace(".",",")}</td><td class="r">${x.szunet>1e-9?(Math.round(x.szunet*100)/100).toLocaleString("hu-HU"):""}</td>`:""}<td class="r">${(Math.round(x.ora*100)/100).toLocaleString("hu-HU")}</td><td class="r">${x.tulora?(Math.round(x.tulora*100)/100).toLocaleString("hu-HU"):""}</td><td>${x.utSzerep?`${x.utSzerep==="sofor"?"sofőr":"utas"}, ${String(x.utOra).replace(".",",")} óra`:""}</td><td class="r">${ft(x.zseb+x.potlek)}</td>${t.levonas>0.5?`<td class="r">${x.levonas>0.5?"−"+ft(x.levonas):""}</td>`:""}${t.kmDij>0.5?`<td class="r">${x.kmDij?ft(x.kmDij):""}</td>`:""}<td class="r"><b>${ft(x.kezhez)}</b></td></tr>`).join("")}
+        <tr><td colspan="2"><b>Összesen</b></td>${t.szunet>1e-9?`<td></td><td></td>`:""}<td class="r"><b>${(Math.round(t.ora*100)/100).toLocaleString("hu-HU")}</b></td><td></td><td></td><td class="r"><b>${ft(t.zseb+t.potlek)}</b></td>${t.levonas>0.5?`<td class="r"><b>−${ft(t.levonas)}</b></td>`:""}${t.kmDij>0.5?`<td class="r"><b>${ft(t.kmDij)}</b></td>`:""}<td class="r"><b>${ft(t.kezhez)}</b></td></tr></table>
       <div class="ala"><div>Munkáltató<br/>Cool Var-Ko Kft.</div><div>Munkavállaló<br/>${esc(nev)}</div></div></div>`; }).join("");
   pdfNyit(`Bérelszámolás – ${perLabel(p)}`,body);
 };
