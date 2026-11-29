@@ -1,4 +1,4 @@
-# Coolvarko Óra nyilvántartó (v3.2)
+# Coolvarko Óra nyilvántartó (v3.3)
 
 Órabéres munkaidő-nyilvántartó app, saját adatokkal. Ugyanazt a Firebase-projektet (`coolvarko-kft`) használja, mint a napidíjas napló, de minden adatát `v3_` kezdetű gyűjteményekbe írja: `v3_naplo`, `v3_munkasok`, `v3_projektek`, `v3_autok`, `v3_beallitasok`, `v3_modositasok`, `v3_pushTokenek`. A napidíjas napló adatait csak olvassa, és csak akkor, ha megnyomod az „Átmásolás a napidíjas naplóból” gombot.
 
@@ -53,11 +53,22 @@ Ha a szabályaid most mindent engedélyeznek, nincs teendő.
 - Az utazási idő kerekítése (percre pontos / negyedóra / félóra).
 - Ebédszünet levonása: be/ki, és a szünet hossza (20/30/45/60 perc). 6 óra jelenlét felett vonja le.
 
-**Céges autók:** autótípus (kötelező), rendszám (nem kötelező).
+- **Adó és járulék – ki fizeti?** Két kapcsoló, mindenkire egyszerre: „TB-járulékot a munkavállaló fizeti” és „SZJA-t a munkavállaló fizeti”. Bejelentetteknél és egyéni vállalkozóknál levonódik a kifizetésből, a cég költsége ennyivel kisebb. A szocho, az alkalmi közteher és az EV könyvelési díja a cégé marad. Csak az ezután rögzített napokra hat.
+
+**Céges autók:** autótípus (kötelező), rendszám (nem kötelező). A rögzítésnél a „Saját autóval” gomb mindig elérhető: aki a saját autójával ment, sofőrdíjat kap, a vele utazók utasdíjat.
 
 **Menetidő számítása:** kiindulási pont (most „Várpalota”), reggeli és délutáni indulási idő, Google API-kulcs (lásd 7. pont), a végén **Kipróbálás**.
 
-## 7. Google Térkép API-kulcs
+## 7/a. OpenRouteService-kulcs (ingyenes, bankkártya nélkül)
+
+1. openrouteservice.org → **Sign up** → regisztráció e-mail-címmel, majd erősítsd meg a kapott levelet.
+2. Belépés után a **Dashboard** → **Tokens**: típus **Standard**, név pl. `coolvarko` → **Create Token**.
+3. Másold ki a kulcsot. Az appban: Beállítások → Menetidő számítása → **OpenRouteService** → kulcs beillesztése → Mentés → **Kipróbálás**.
+4. Projektek → Szerkesztés → **Menetidő újraszámolása** → Mentés.
+
+Az OpenRouteService forgalom nélküli, átlagos menetidőt ad; ha nem reális, a projektnél kézzel felülírható.
+
+## 7/b. Google Térkép API-kulcs (ha forgalommal számolnál)
 
 1. console.cloud.google.com → felül a projektválasztóban válaszd a **coolvarko-kft** projektet (ez ugyanaz, mint a Firebase).
 2. **Számlázás (Billing)** → kapcsold össze egy számlázási fiókkal (bankkártya kell).
