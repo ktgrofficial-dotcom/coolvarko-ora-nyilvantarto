@@ -164,7 +164,7 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:38px;background
 .fld{margin-bottom:14px}
 .row{display:flex;gap:10px;align-items:center}
 .row>.grow,.li>.grow{flex:1;min-width:0}
-.r2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.r2>*{min-width:0}
 .seg{display:flex;gap:4px;padding:4px;background:var(--s2);border:1px solid var(--line);border-radius:14px;overflow-x:auto;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
 .seg button{flex:1;min-width:max-content;height:38px;padding:0 14px;border-radius:10px;font-weight:600;font-size:13.5px;color:var(--tx2);transition:.15s}
@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.9";
+const VERZIO = "3.9.1";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -973,12 +973,21 @@ function beosztasAlkalmaz(o){
   Object.keys(o.tagok).forEach(n=>{ if(regi==null || o.tagok[n]===regi) o.tagok[n]=b.ora; });
   o._def=b.ora; return b;
 }
+// Időválasztó: a telefon saját órája helyett −/+ gombok, negyedórás lépés (nem csúszik ki a képernyőről)
+function idoValaszto(ertek, cb){
+  return `<div class="step" style="justify-content:space-between;height:48px;padding:6px"><button type="button" aria-label="15 perccel korábban" onclick="${cb}(-15)">${ic("minus","sm")}</button><div class="v num" style="font-size:17px">${esc(ertek)}</div><button type="button" aria-label="15 perccel később" onclick="${cb}(15)">${ic("plus","sm")}</button></div>`;
+}
+const idoLep = (hhmm, d) => { let p=hmPerc(hhmm)+d; p=Math.min(23*60+45,Math.max(0,Math.round(p/15)*15)); return `${pad2(Math.floor(p/60))}:${pad2(p%60)}`; };
+window.foInd = d => { const b=beosztas(S.form); S.form.idoInd=idoLep(b.ind,d); render(); };
+window.foVege = d => { const b=beosztas(S.form); S.form.idoVege=idoLep(b.vege,d); render(); };
+window.alapInd = d => oraBeallit({reggel:idoLep(oraCfg().reggel,d)});
+window.alapVege = d => oraBeallit({delutan:idoLep(oraCfg().delutan,d)});
 function beosztasKartya(f, b){
   const c=oraCfg();
   return `<div class="card"><div class="h2" style="margin-bottom:4px">Munkaidő</div>
     <div class="sub" style="font-size:12.5px;margin-bottom:12px">Az utazás az indulástól a térkép szerinti érkezésig tart, onnan munkaidő a munka végéig.</div>
-    <div class="r2"><div class="fld"><label class="lbl">Indulás Várpalotáról</label><input class="inp" type="time" value="${esc(b.ind)}" onchange="S.form.idoInd=this.value;render()"/></div>
-      <div class="fld"><label class="lbl">Munka vége</label><input class="inp" type="time" value="${esc(b.vege)}" onchange="S.form.idoVege=this.value;render()"/></div></div>
+    <div class="r2"><div class="fld"><label class="lbl">Indulás Várpalotáról</label>${idoValaszto(b.ind,"foInd")}</div>
+      <div class="fld"><label class="lbl">Munka vége</label>${idoValaszto(b.vege,"foVege")}</div></div>
     ${!f.projekt?`<div class="sub" style="font-size:12.5px">Válassz projektet, és kiszámolom az érkezést.</div>`
       :!b.van?`<div class="hint warn">${ic("alert")}<div>Ennél a projektnél még nincs menetidő, ezért az indulástól számolom a munkaidőt.</div></div>`
       :`<div class="sub" style="font-size:13px;line-height:1.6">Érkezés kb. <b>${b.erk}</b> (${percTxt(b.oda)} út) · munkaidő <b>${b.erk}–${esc(b.vege)} = ${ora(b.ora)}</b> · hazaérkezés kb. ${b.haza}</div>`}
@@ -1231,8 +1240,8 @@ function oraKartya(){
   return `<div class="card"><div class="h2" style="margin-bottom:4px">Órabér, túlóra és utazási díj</div><div class="sub" style="margin-bottom:12px">Az órabért a munkavállalónál adod meg (nettó Ft/óra). A díjakat minden bejegyzés a mentéskor rögzíti, a változás csak az új napokra hat.</div>
     <div class="r2"><div class="fld"><label class="lbl">Napi rendes munkaidő, óra</label><input id="o_rendes" class="inp" type="number" inputmode="decimal" step="0.5" value="${c.rendesOra}"/></div>
       <div class="fld"><label class="lbl">Túlórapótlék</label><div class="seg">${[25,50].map(k=>`<button class="${Number(c.tuloraPct)===k?"on":""}" onclick="oraBeallit({tuloraPct:${k}})">${k}%</button>`).join("")}</div></div></div>
-    <div class="r2"><div class="fld"><label class="lbl">Indulás Várpalotáról (alap)</label><input id="o_ind" class="inp" type="time" value="${esc(c.reggel)}"/></div>
-      <div class="fld"><label class="lbl">Munka vége (alap)</label><input id="o_vege" class="inp" type="time" value="${esc(c.delutan)}"/></div></div>
+    <div class="r2"><div class="fld"><label class="lbl">Indulás Várpalotáról (alap)</label>${idoValaszto(c.reggel,"alapInd")}</div>
+      <div class="fld"><label class="lbl">Munka vége (alap)</label>${idoValaszto(c.delutan,"alapVege")}</div></div>
     <div class="sub" style="font-size:12px;margin:-4px 0 12px">Napi beosztás: indulástól a térkép szerinti érkezésig utazás, érkezéstől a munka végéig munkaidő, utána a hazaút. Rögzítéskor naponta módosítható.</div>
     <div class="r2"><div class="fld"><label class="lbl">Sofőrdíj, Ft/óra</label><input id="o_sofor" class="inp" type="number" inputmode="numeric" step="100" value="${c.soforDij}"/></div>
       <div class="fld"><label class="lbl">Utasdíj, Ft/óra</label><input id="o_utas" class="inp" type="number" inputmode="numeric" step="100" value="${c.utasDij}"/></div></div>
