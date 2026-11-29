@@ -1006,8 +1006,20 @@ const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.aut
 // ── Menetidő lekérése a projekt címéhez ──
 // Google: Routes API "Compute Routes" (Essentials, forgalom nélkül), a cím szövegesen is megadható.
 // OpenRouteService: ingyenes kulccsal; előbb a címet koordinátává alakítja, utána útvonalat számol.
+// OpenRouteService: az új cím api.heigit.org/openrouteservice (teljes kvóta); ha a böngészőből nem érhető el
+// (hálózati/CORS hiba vagy elutasítás), a régi api.openrouteservice.org címmel próbálja (ott kisebb a kvóta).
+const ORS_CIMEK=["https://api.heigit.org/openrouteservice","https://api.openrouteservice.org"];
+async function orsFetch(ut){
+  let utolso;
+  for(const alap of ORS_CIMEK){
+    try{ const r=await fetch(alap+ut); if(r.ok || (r.status!==401 && r.status!==403 && r.status<500)) return r; utolso=r; }
+    catch(e){ utolso=e; }
+  }
+  if(utolso instanceof Response) return utolso;
+  throw new Error("Az OpenRouteService nem érhető el: "+(utolso?.message||utolso));
+}
 async function orsGeo(cim, key){
-  const r=await fetch(`https://api.openrouteservice.org/geocode/search?api_key=${encodeURIComponent(key)}&text=${encodeURIComponent(cim)}&boundary.country=HU&size=1`);
+  const r=await orsFetch(`/geocode/search?api_key=${encodeURIComponent(key)}&text=${encodeURIComponent(cim)}&boundary.country=HU&size=1`);
   if(!r.ok) throw new Error(`OpenRouteService címkeresés: ${r.status}`);
   const j=await r.json(), f=j.features?.[0]; if(!f) throw new Error(`Nem találom a címet: ${cim}`);
   return {lnglat:f.geometry.coordinates, nev:f.properties?.label||cim};
@@ -1025,7 +1037,7 @@ async function googleUt(key, honnan, hova, indul){
   return {perc:Math.round(parseInt(rt.duration)/60), km:Math.round((rt.distanceMeters||0)/100)/10};
 }
 async function orsUt(key, a, b){
-  const r=await fetch(`https://api.openrouteservice.org/v2/directions/driving-car?api_key=${encodeURIComponent(key)}&start=${a.join(",")}&end=${b.join(",")}`);
+  const r=await orsFetch(`/v2/directions/driving-car?api_key=${encodeURIComponent(key)}&start=${a.join(",")}&end=${b.join(",")}`);
   if(!r.ok) throw new Error(`OpenRouteService útvonal: ${r.status}`);
   const j=await r.json(), s=j.features?.[0]?.properties?.summary; if(!s) throw new Error("Nem sikerült útvonalat számolni");
   return {perc:Math.round(s.duration/60), km:Math.round(s.distance/100)/10};
