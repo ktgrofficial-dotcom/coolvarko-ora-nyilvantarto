@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.7";
+const VERZIO = "3.7.1";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -1020,7 +1020,7 @@ function utazasKartya(p){
   h+=`<label class="lbl">Melyik autóval mentetek?</label><div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:${val.length?12:4}px">${autok.map(a=>{ const on=val.some(x=>x.auto===a.id);
     return `<button class="chip ${on?"on":""}" onclick="autoTog('${p}','${a.id}')">${ic("car","sm")} ${esc(autoNev(a))}</button>`; }).join("")}<button class="chip" onclick="autoTog('${p}','sajat')">${ic("plus","sm")} Saját autóval</button></div>`;
   val.forEach((a,ci)=>{
-    const sof=vanSajat(a.auto)?tagok:tagok.filter(n=>vanJogsi(n)||n===a.sofor), sofLista=sof.length?sof:tagok; // saját autónál bárki lehet a vezető
+    const sof=tagok.filter(n=>vanJogsi(n)||n===a.sofor), sofLista=sof.length?sof:tagok; // vezetőnek csak jogosítvánnyal rendelkező választható (saját autónál is)
     h+=`<div class="utbox"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div style="font-weight:800;font-size:14.5px">${ic("car","sm")} ${esc(autoNev(autoById(a.auto)))}</div>${vanSajat(a.auto)?`<button class="btn g sm" onclick="autoTog('${p}','${a.auto}')">${ic("x","sm")} Eltávolítás</button>`:""}</div>
       <label class="lbl">Ki vezetett?</label>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${sofLista.map(n=>`<button class="chip ${a.sofor===n?"on":""}" onclick="utSofor('${p}',${ci},${tagok.indexOf(n)})">${esc(n)}</button>`).join("")}</div>
@@ -1047,7 +1047,7 @@ window.autoTog = (p,id) => {
   const kocsiban=new Set(o.autok.flatMap(a=>[a.sofor,...(a.utasok||[])]).filter(Boolean));
   const szabad=Object.keys(o.tagok).filter(n=>!kocsiban.has(n));
   const en=S.user?.role==="worker"?S.user.nev:"";
-  const sofor = (szabad.includes(en)&&(vanJogsi(en)||vanSajat(id))) ? en : (szabad.find(vanJogsi)||(vanSajat(id)?szabad[0]||"":""));
+  const sofor = (szabad.includes(en)&&vanJogsi(en)) ? en : (szabad.find(vanJogsi)||"");
   const L1=vanSajat(id)&&sofor?sajatAutokOf(munkas(sofor)):[];
   o.autok.push({auto:id, sofor, utasok:vanSajat(id)?[]:szabad.filter(n=>n!==sofor), sajatAuto:L1.length===1?L1[0].id:""}); // saját autóba alapból csak a vezető kerül
   render();
