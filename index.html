@@ -1010,13 +1010,14 @@ const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.aut
 // (hálózati/CORS hiba vagy elutasítás), a régi api.openrouteservice.org címmel próbálja (ott kisebb a kvóta).
 const ORS_CIMEK=["https://api.heigit.org/openrouteservice","https://api.openrouteservice.org"];
 async function orsFetch(ut){
-  let utolso;
+  let utolso; const hibak=[];
   for(const alap of ORS_CIMEK){
-    try{ const r=await fetch(alap+ut); if(r.ok || (r.status!==401 && r.status!==403 && r.status<500)) return r; utolso=r; }
-    catch(e){ utolso=e; }
+    const nev=alap.includes("heigit")?"új cím":"régi cím";
+    try{ const r=await fetch(alap+ut); if(r.ok || (r.status!==401 && r.status!==403 && r.status<500)) return r; utolso=r; hibak.push(`${nev}: ${r.status}`); }
+    catch(e){ hibak.push(`${nev}: nem elérhető`); }
   }
-  if(utolso instanceof Response) return utolso;
-  throw new Error("Az OpenRouteService nem érhető el: "+(utolso?.message||utolso));
+  if(utolso instanceof Response && utolso.status===403) throw new Error(`Az OpenRouteService elutasította a kulcsot (${hibak.join(", ")}). Ellenőrizd, hogy a teljes kulcs be van-e másolva.`);
+  throw new Error(`Az OpenRouteService nem érhető el a böngészőből (${hibak.join(", ")}). Ha Brave böngészőt használsz, kapcsold ki ennél az oldalnál a pajzsot (oroszlán ikon a címsorban), és próbáld újra.`);
 }
 async function orsGeo(cim, key){
   const r=await orsFetch(`/geocode/search?api_key=${encodeURIComponent(key)}&text=${encodeURIComponent(cim)}&boundary.country=HU&size=1`);
@@ -1181,7 +1182,7 @@ window.atmasol = async () => {
 };
 function atmasolKartya(){
   const a=S._atm||{};
-  return `<div class="card"><div class="h2" style="margin-bottom:4px">Átmásolás a napidíjas naplóból</div><div class="sub" style="margin-bottom:12px">Egyszeri lépés: a munkavállalók (PIN-kódokkal, bérbesorolással), a projektek, a bérkulcsok és az emlékeztető kulcsa (kikapcsolva) átkerülnek ide. A korábbi naplóbejegyzések és távollétek nem. Az éles naplóhoz ez az app nem ír.</div>
+  return `<div class="card"><div class="h2" style="margin-bottom:4px">Átmásolás a napidíjas naplóból</div><div class="sub" style="margin-bottom:12px">Egyszeri lépés: a munkavállalók (PIN-kódokkal, bérbesorolással), a projektek, a bérkulcsok és az emlékeztető kulcsa (kikapcsolva) átkerülnek ide. A korábbi naplóbejegyzések és távollétek nem. A napidíjas naplóhoz ez az app nem ír.</div>
     <button class="btn s full" ${a.busy?"disabled":""} onclick="atmasol()">${ic("download","sm")} ${a.busy?"Másolás…":"Átmásolás a napidíjas naplóból"}</button>
     ${a.kesz?`<div class="hint" style="margin-top:10px">${ic("check")}<div>${esc(a.kesz)}</div></div>`:""}${a.hiba?`<div class="hint err" style="margin-top:10px">${ic("alert")}<div>${esc(a.hiba)}</div></div>`:""}</div>`;
 }
