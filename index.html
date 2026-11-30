@@ -328,7 +328,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.9.2";
+const VERZIO = "3.9.3";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -1017,7 +1017,8 @@ const vanJogsi = nev => !!munkas(nev)?.jogsi;
 
 // ── Utazás kártya a rögzítésnél és a javításnál (p = "form" | "edit") ──
 function utTisztit(o){ // a csapatból kivett emberek kikerülnek az autókból
-  o.autok=(o.autok||[]).map(a=>({...a, sofor:o.tagok[a.sofor]!=null?a.sofor:"", utasok:(a.utasok||[]).filter(n=>o.tagok[n]!=null&&n!==a.sofor)}));
+  // ha a vezető másik projekten dolgozott (egy autó több építkezésre vitte a csapatot), ő nem ennek a bejegyzésnek a tagja
+  o.autok=(o.autok||[]).map(a=>({...a, sofor:(a.soforMashol||o.tagok[a.sofor]!=null)?a.sofor:"", utasok:(a.utasok||[]).filter(n=>o.tagok[n]!=null&&n!==a.sofor)}));
 }
 function utIdoAktualis(o){ return o.utIdo!=null ? o.utIdo : prjUtOra(prjByNev(o.projekt)); }
 function utazasKartya(p){
@@ -1041,9 +1042,11 @@ function utazasKartya(p){
     const sof=tagok.filter(n=>vanJogsi(n)||n===a.sofor), sofLista=sof.length?sof:tagok; // vezetőnek csak jogosítvánnyal rendelkező választható (saját autónál is)
     h+=`<div class="utbox"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div style="font-weight:800;font-size:14.5px">${ic("car","sm")} ${esc(autoNev(autoById(a.auto)))}</div>${vanSajat(a.auto)?`<button class="btn g sm" onclick="autoTog('${p}','${a.auto}')">${ic("x","sm")} Eltávolítás</button>`:""}</div>
       <label class="lbl">Ki vezetett?</label>
-      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${sofLista.map(n=>`<button class="chip ${a.sofor===n?"on":""}" onclick="utSofor('${p}',${ci},${tagok.indexOf(n)})">${esc(n)}</button>`).join("")}</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${sofLista.map(n=>`<button class="chip ${a.sofor===n&&!a.soforMashol?"on":""}" onclick="utSofor('${p}',${ci},${tagok.indexOf(n)})">${esc(n)}</button>`).join("")}<button class="chip ${a.soforMashol?"on":""}" onclick="utMashol('${p}',${ci})">Másik projekten dolgozó</button></div>
+      ${a.soforMashol?`<div class="fld" style="margin:-2px 0 10px"><select class="inp" onchange="crewObj('${p}').autok[${ci}].sofor=this.value;render()"><option value="">— ki vezetett? (nem kötelező) —</option>${S.munkasok.filter(m=>m.aktiv!==false&&m.jogsi&&o.tagok[m.nev]==null).sort((x,y)=>x.nev.localeCompare(y.nev,"hu")).map(m=>`<option ${a.sofor===m.nev?"selected":""}>${esc(m.nev)}</option>`).join("")}</select>
+        <div class="sub" style="font-size:12px;margin-top:4px">Ha egy autó több építkezésre vitte a csapatot: a vezető a saját projektjénél kapja a sofőrdíjat, itt csak az utasok kapnak utasdíjat.</div></div>`:""}
       ${!sof.length?`<div class="sub" style="font-size:12px;margin:-4px 0 10px;color:var(--amb)">A csapatban senkinél nincs bejelölve jogosítvány (Munkavállalók).</div>`:""}
-      ${vanSajat(a.auto)&&a.sofor?(()=>{ const m=munkas(a.sofor), L=sajatAutokOf(m), mi=S.munkasok.indexOf(m);
+      ${vanSajat(a.auto)&&a.sofor&&!a.soforMashol?(()=>{ const m=munkas(a.sofor), L=sajatAutokOf(m), mi=S.munkasok.indexOf(m);
         let x=`<label class="lbl">Melyik autójával?</label><div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${L.map(c=>`<button class="chip ${a.sajatAuto===c.id?"on":""}" onclick="crewObj('${p}').autok[${ci}].sajatAuto='${c.id}';render()">${esc(sajatAutoNev(c))}</button>`).join("")}${m?`<button class="chip" onclick="sajatAutoUj(${mi},'${p}',${ci})">${ic("plus","sm")} ${L.length?"Másik autó":"Autó megadása"}</button>`:""}</div>`;
         if(!L.length) return x+`<div class="hint warn" style="margin-bottom:10px">${ic("car")}<div>${esc(a.sofor)} még nem adta meg a saját autóját. Első alkalommal kell: típus, üzemanyag, hengerűrtartalom (rendszám nem kötelező).</div></div>`;
         if(!a.sajatAuto) return x+`<div class="sub" style="font-size:12.5px;margin:-2px 0 10px;color:var(--amb)">Válaszd ki, melyik autóval ment.</div>`;
@@ -1071,8 +1074,11 @@ window.autoTog = (p,id) => {
   render();
 };
 function utKivesz(o,nev){ o.autok.forEach(a=>{ if(a.sofor===nev)a.sofor=""; a.utasok=(a.utasok||[]).filter(n=>n!==nev); }); }
+window.utMashol = (p,ci) => { const o=crewObj(p), a=o.autok[ci]; if(!a) return;
+  a.soforMashol=!a.soforMashol; if(a.soforMashol){ if(a.sofor && o.tagok[a.sofor]!=null) a.utasok.push(a.sofor); a.sofor=""; } else a.sofor=""; render(); };
 window.utSofor = (p,ci,i) => {
   const o=crewObj(p), a=o.autok[ci], nev=S.ut[p][i]; if(!a||!nev)return;
+  if(a.soforMashol){ a.soforMashol=false; a.sofor=""; }
   if(a.sofor===nev){ a.sofor=""; a.utasok.push(nev); render(); return; }
   const regi=a.sofor; utKivesz(o,nev); a.sofor=nev; if(regi && regi!==nev) a.utasok.push(regi);
   if(vanSajat(a.auto)){ const L=sajatAutokOf(munkas(nev)); a.sajatAuto=L.length===1?L[0].id:""; }
@@ -1112,16 +1118,17 @@ function utazasDoc(o){
   const prj=prjByNev(o.projekt);
   return {ido:utIdoAktualis(o), oda:prjOda(prj), vissza:prjVissza(prj), kerekites:Number(oraCfg().kerekites)||1,
     autok:val.map(a=>{ const x={auto:a.auto, nev:autoNev(autoById(a.auto)), sofor:a.sofor||"", utasok:[...(a.utasok||[])]};
-      if(vanSajat(a.auto) && a.sofor){ const k=sajatKm(a.sofor,prj,o.datum,a.sajatAuto); delete k.alap; delete k.arForras; Object.assign(x,k,{soforDij:oraCfg().sajatSoforDij!==false}); if(k.sajatAutoNev) x.nev=`Saját autó: ${k.sajatAutoNev}`; }
+      if(a.soforMashol) x.soforMashol=true;
+      if(vanSajat(a.auto) && a.sofor && !a.soforMashol){ const k=sajatKm(a.sofor,prj,o.datum,a.sajatAuto); delete k.alap; delete k.arForras; Object.assign(x,k,{soforDij:oraCfg().sajatSoforDij!==false}); if(k.sajatAutoNev) x.nev=`Saját autó: ${k.sajatAutoNev}`; }
       return x; })};
 }
 function utazasHiba(o){
-  const nincsAuto=(o.autok||[]).filter(a=>vanSajat(a.auto)&&a.sofor&&!sajatAutokOf(munkas(a.sofor)).some(x=>x.id===a.sajatAuto));
+  const nincsAuto=(o.autok||[]).filter(a=>vanSajat(a.auto)&&a.sofor&&!a.soforMashol&&!sajatAutokOf(munkas(a.sofor)).some(x=>x.id===a.sajatAuto));
   if(nincsAuto.length) return `Add meg, melyik saját autójával ment: ${nincsAuto.map(a=>a.sofor).join(", ")}`;
-  const nincs=(o.autok||[]).filter(a=>!a.sofor && (a.utasok||[]).length);
+  const nincs=(o.autok||[]).filter(a=>!a.sofor && !a.soforMashol && (a.utasok||[]).length);
   return nincs.length ? `Add meg, ki vezette: ${nincs.map(a=>autoNev(autoById(a.auto))).join(", ")}` : "";
 }
-const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.auto))}: ${a.sofor?`${a.sofor} vezetett`:"sofőr nincs megadva"}${a.utasok?.length?`, utas: ${a.utasok.join(", ")}`:""}`).join(" · ");
+const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.auto))}: ${a.soforMashol?(a.sofor?`${a.sofor} vezetett (másik projekten dolgozott)`:"másik projekten dolgozó vezette"):a.sofor?`${a.sofor} vezetett`:"sofőr nincs megadva"}${a.utasok?.length?`, utas: ${a.utasok.join(", ")}`:""}`).join(" · ");
 
 // ── Menetidő lekérése a projekt címéhez ──
 // Google: Routes API "Compute Routes" (Essentials, forgalom nélkül), a cím szövegesen is megadható.
@@ -1393,7 +1400,7 @@ window.legutobbiCsapat = () => {
   const f=S.form, e=S.naplo.find(n=>n.projekt===f.projekt && n.datum<=f.datum && n.datum!==f.datum) || S.naplo.find(n=>n.projekt===f.projekt);
   if(!e){ toast("Ezen a projekten még nincs korábbi bejegyzés",false); return; }
   f.tagok={}; (e.brigad||[]).forEach(w=>{ const m=munkas(w.nev); if(!m||m.aktiv!==false) f.tagok[(w.nev||"").trim()]=wOra(w); });
-  f.autok=(e.utazas?.autok||[]).filter(a=>autoById(a.auto)&&autoById(a.auto).aktiv!==false).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])]}));
+  f.autok=(e.utazas?.autok||[]).filter(a=>autoById(a.auto)&&autoById(a.auto).aktiv!==false).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||""}));
   toast(`Betöltve: ${fmtShort(e.datum)} csapata${f.autok.length?" és autója":""}`);
 };
 
@@ -1533,7 +1540,7 @@ window.javit = id => {
   const n=S.naplo.find(x=>x.id===id); if(!n)return;
   const tagok={}; (n.brigad||[]).forEach(w=>{ if(w.nev) tagok[(w.nev||"").trim()]=wOra(w); });
   S.edit={id, datum:n.datum, projekt:n.projekt, tagok, megj:n.megjegyzes||"", utIdo:n.utazas?Number(n.utazas.ido)||0:null,
-    autok:(n.utazas?.autok||[]).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])]}))}; S.crewQ.edit="";
+    autok:(n.utazas?.autok||[]).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||""}))}; S.crewQ.edit="";
   openModal("javit");
 };
 window.javitMent = async (megerositve) => {
@@ -2466,6 +2473,7 @@ const PROBAK = [
   {nev:"Eltérés 15 percen belül (6,75 óra vs. csapat 6,5) → automatikus igazítás", f:()=>elteresDontes(6.75,[6.5,6.5],15).tipus==="igazit"?1:0, v:1},
   {nev:"Eltérés 15 perc felett (8 óra vs. csapat 6,5) → jelentés az adminnak, 90 perc", f:()=>{ const d=elteresDontes(8,[6.5,6.5,7],15); return d.tipus==="jelez"?d.perc:0; }, v:90},
   {nev:"Nincs még más bejegyzés erre a napra → nincs teendő", f:()=>elteresDontes(7,[],15).tipus==="ok"?1:0, v:1},
+  {nev:"Egy autó több építkezésre: a vezető másik projekten – itt az utas utasdíjat kap, sofőrdíj nincs", f:()=>{ const r=szamol([{id:"a",datum:"2026-11-30",projekt:"B",utazas:{ido:1.5,autok:[{auto:"c1",sofor:"Z",soforMashol:true,utasok:["Y"]}]},brigad:[{nev:"Y",munkaorák:8,oraber:3000}]}],[{nev:"Y",jogviszony:"alkalmi"}],{},"2026-11"); return r.length*100000+r[0].utDij; }, v:100000+1500},
   // ── v3: órabér, túlóra, utazás ──
   {nev:"Órabér: 6 óra × 3 000 Ft (korábban hazament, nincs napi minimum)", f:()=>szamol([{id:"a",datum:"2026-11-10",projekt:"A",brigad:[{nev:"X",munkaorák:6,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-11")[0].zseb, v:18000},
   {nev:"Túlóra: 10 óra × 3 000 Ft + 2 óra × 50% pótlék", f:()=>szamol([{id:"a",datum:"2026-11-10",projekt:"A",brigad:[{nev:"X",munkaorák:10,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-11")[0].zseb, v:33000},
