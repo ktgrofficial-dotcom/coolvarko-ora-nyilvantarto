@@ -38,17 +38,22 @@ catch (e) { console.warn("Offline cache nem elérhető:", e); db = getFirestore(
 const snap = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
 // ÓRA NYILVÁNTARTÓ: minden gyűjtemény "v3_" előtaggal – a napidíjas napló adataihoz ez az app nem ír.
 const P = c => "v3_" + c;
+// A Firestore elutasítja az üres (undefined) mezőt és a NaN-t – mentés előtt kiszűrjük, hogy egy hiányzó adat ne akassza el a bejegyzést.
+// A különleges értékeket (pl. deleteField, serverTimestamp) érintetlenül hagyjuk.
+const tiszta = v => { if (Array.isArray(v)) return v.filter(x => x !== undefined).map(tiszta);
+  if (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) { const o = {}; for (const k in v) { const x = v[k]; if (x === undefined) continue; o[k] = (typeof x === "number" && !isFinite(x)) ? 0 : tiszta(x); } return o; }
+  return (typeof v === "number" && !isFinite(v)) ? 0 : v; };
 window.FB = {
   watch: (col, cb, order) => onSnapshot(order ? query(collection(db, P(col)), orderBy(order, "desc")) : collection(db, P(col)),
     s => cb(snap(s)), e => console.error(col, e)),
-  add: (col, data) => addDoc(collection(db, P(col)), data),
-  set: (col, id, data) => setDoc(doc(db, P(col), id), data, { merge: true }),
-  upd: (col, id, data) => updateDoc(doc(db, P(col), id), data),
+  add: (col, data) => addDoc(collection(db, P(col)), tiszta(data)),
+  set: (col, id, data) => setDoc(doc(db, P(col), id), tiszta(data), { merge: true }),
+  upd: (col, id, data) => updateDoc(doc(db, P(col), id), tiszta(data)),
   del: (col, id) => deleteDoc(doc(db, P(col), id)),
   get: async (col, id) => { const d = await getDoc(doc(db, P(col), id)); return d.exists() ? d.data() : null; },
   getAll: async col => snap(await getDocs(collection(db, P(col)))),
   watchSub: (col, id, sub, cb) => onSnapshot(collection(db, P(col), id, sub), s => cb(snap(s))),
-  setSub: (col, id, sub, subId, data) => setDoc(doc(db, P(col), id, sub, subId), data),
+  setSub: (col, id, sub, subId, data) => setDoc(doc(db, P(col), id, sub, subId), tiszta(data)),
   getSub: async (col, id, sub, subId) => { const d = await getDoc(doc(db, P(col), id, sub, subId)); return d.exists() ? d.data() : null; },
   // A napidíjas napló adatai – CSAK OLVASÁS (Átmásolás a napidíjas naplóból)
   eles: {
@@ -328,7 +333,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.10.0";
+const VERZIO = "3.10.1";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -1506,8 +1511,14 @@ async function iras(p){ // offline-barát: térerő nélkül nem várunk a szerv
   await Promise.race([p, sleep(navigator.onLine?4000:300)]);
   if(hiba) throw hiba;
 }
-window.mentes = async (megerositve) => {
-  const f=S.form; if(!f.projekt||!Object.keys(f.tagok).length)return;
+// Bármilyen váratlan hiba ne maradjon néma: a képernyő alján megjelenik az oka (képernyőfotóval elküldhető).
+let _utolsoHiba=0;
+const hibaJelez = m => { if(Date.now()-_utolsoHiba<3000) return; _utolsoHiba=Date.now(); try{ toast("Hiba: "+String(m||"ismeretlen").slice(0,160),false); }catch(_){} };
+window.addEventListener("error", e => { if(e?.message) hibaJelez(e.message); });
+window.addEventListener("unhandledrejection", e => hibaJelez(e?.reason?.message||e?.reason));
+window.mentes = async (megerositve) => { try { await mentesBelso(megerositve); } catch(e){ console.error(e); toast("Nem sikerült menteni: "+(e?.message||e),false); } };
+async function mentesBelso(megerositve){
+  const f=S.form; if(!f.projekt){ toast("Válassz projektet",false); return; } if(!Object.keys(f.tagok).length){ toast("Jelölj ki legalább egy embert",false); return; }
   const uh=utazasHiba(f); if(uh){ toast(uh,false); return; }
   const ut=utazasDoc(f);
   if(!megerositve){ const u=utkozesek(f.datum,f.tagok,null,ut); if(u.length){ openModal("utkozes",{u,cb:"mentes(true)"}); return; } }
@@ -1539,7 +1550,7 @@ window.mentes = async (megerositve) => {
       : jelez.length?`Mentve – az órád eltér a csapatétól (${jelez.map(j=>`${j.perc} perc`).join(", ")}), az admin megnézi`
       : S.online?"Mentve":"Mentve – szinkronizál, amint lesz térerő");
   }catch(e){}
-};
+}
 
 // ═══════════════ NAPLÓ ═══════════════
 function vNaplo(){
@@ -1579,7 +1590,8 @@ window.javit = id => {
     autok:(n.utazas?.autok||[]).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||""}))}; S.crewQ.edit="";
   openModal("javit");
 };
-window.javitMent = async (megerositve) => {
+window.javitMent = async (megerositve) => { try { await javitMentBelso(megerositve); } catch(e){ console.error(e); toast("Nem sikerült menteni: "+(e?.message||e),false); } };
+async function javitMentBelso(megerositve){
   const e=S.edit, n=S.naplo.find(x=>x.id===e.id); if(!n)return;
   if(!Object.keys(e.tagok).length){ toast("Legalább egy ember kell – vagy töröld a bejegyzést",false); return; }
   const uh=utazasHiba(e); if(uh){ toast(uh,false); return; }
@@ -1600,7 +1612,7 @@ window.javitMent = async (megerositve) => {
     FB.add("modositasok",{naploId:e.id,datum:e.datum,projekt:e.projekt,ki:userName(),mikor:new Date().toISOString(),valtozas:valt,tipus:"javitas"}).catch(console.error);
     S.modal=null; S.edit=null; toast("Javítás mentve");
   }catch(x){}
-};
+}
 window.naploTorol = async () => {
   const e=S.edit, n=S.naplo.find(x=>x.id===e.id); if(!n)return;
   if(!confirm(`Biztosan törlöd?\n${n.projekt} – ${fmtDate(n.datum)}`))return;
