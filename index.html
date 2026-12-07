@@ -333,7 +333,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.11.0";
+const VERZIO = "3.12.0";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -427,6 +427,9 @@ const unnep = s => unnepek(+s.slice(0,4))[s]||null;
 //      Munkabér: ténylegesen ledolgozott óra × nettó órabér (nincs napi minimum, a korábbi hazamenetel nincs fizetve).
 //      Túlóra: a napi rendes munkaidő (alapból 8 óra) feletti órákra pótlék (alapból 50%). Ha valaki egy napon
 //        több projekten is dolgozott, a túlóra az aznapi órák arányában oszlik meg a projektek között.
+//      Hétvégi pótlék (beállítható): szombaton és vasárnap az egész nap pótlékos – minden ledolgozott óra után
+//        órabér × hétvégi %, „Utazással együtt” módban az utazás is (díj × hétvégi %). Ilyenkor a napi túlóra nem
+//        számít külön (nem halmozódik). A % a bejegyzéssel rögzül; a funkció előtti bejegyzésekre nem hat.
 //      Utazási díj: oda-vissza utazási idő (a projekt menetidejéből, kerekítve) × sofőrdíj vagy utasdíj (Ft/óra).
 //      Ha egy régi bejegyzésben nincs órabér, a napidíj/8 az órabér.
 //  • Bejelentett munkaviszony: a havi bejelentett bruttó után TB + SZJA (− családi kedvezmény) + szocho.
@@ -452,7 +455,7 @@ function kmTerites(km, norma, ar, normaKtg){ return (Number(km)||0)*((Number(nor
 const NAV_UZEMAR = {"2026-01":{benzin:572,dizel:586},"2026-02":{benzin:560,dizel:572},"2026-03":{benzin:564,dizel:578},"2026-04":{benzin:565,dizel:590},
   "2026-05":{benzin:704,dizel:802},"2026-06":{benzin:698,dizel:731},"2026-07":{benzin:662,dizel:677},"2026-08":{benzin:580,dizel:592},
   "2026-09":{benzin:604,dizel:667},"2026-10":{benzin:605,dizel:681},"2026-11":{benzin:639,dizel:712},"2026-12":{benzin:644,dizel:723}};
-const ORA_ALAP = {rendesOra:8, tuloraPct:50, soforDij:2000, utasDij:1000, kerekites:15, szunetBe:false, szunetPerc:30, szunetFelett:6, tbDolgozo:false, szjaDolgozo:false, normaKtg:15, sajatSoforDij:true, korrBe:true, korrTures:15, tuloraAlap:"munka", szunetAlap:"munka"};
+const ORA_ALAP = {rendesOra:8, tuloraPct:50, soforDij:2000, utasDij:1000, kerekites:15, szunetBe:false, szunetPerc:30, szunetFelett:6, tbDolgozo:false, szjaDolgozo:false, normaKtg:15, sajatSoforDij:true, korrBe:true, korrTures:15, tuloraAlap:"munka", szunetAlap:"munka", hetvegeBe:false, hetvegePct:50};
 // TB / SZJA a munkavállalót terheli (Beállítások, mindenkire egyszerre): bejelentetteknél és egyéni vállalkozóknál
 // a TB-járulék és/vagy az SZJA levonódik a kifizetésből (r.levonas), a cég saját terhe (r.jarulek) ennyivel kisebb.
 // A szocho, a 30%-os minimum-járulékalap különbözete, az EV könyvelési díja és az alkalmi közteher a cégé marad.
@@ -608,7 +611,10 @@ function szamol(naplo, munkasok, tabla, cur, beall){
       const nev=(w.nev||"").trim(); if(!nev)return;
       const m=mByNev[nev], jelen=wOra(w), o=fizOra(w,nev,n.datum), szunet=jelen-o;
       const oraber=oraberOf(w,m);
-      const R=Number(w.rendesOra??B.rendesOra)||8, pct=Number(w.tuloraPct??B.tuloraPct)||0;
+      const R=Number(w.rendesOra??B.rendesOra)||8; let pct=Number(w.tuloraPct??B.tuloraPct)||0;
+      // Hétvégi pótlék: a bejegyzésben rögzített %; a funkció előtti bejegyzésekben (van túlóra-%, de hétvégi nincs) 0.
+      const hvPct=Number(w.hetvegePct ?? (w.tuloraPct!=null ? 0 : (B.hetvegeBe ? B.hetvegePct : 0)))||0;
+      const hvNap=parseD(n.datum).getDay(), hetvege=(hvNap===0||hvNap===6) && hvPct>0;
       const napO=oraNap[nev+"|"+n.datum]||o;
       const utSz=utSzerep(n,nev), utOra = utSz ? Number(n.utazas?.ido)||0 : 0;
       const utDijOra = utSz==="sofor" ? Number(w.soforDij??B.soforDij)||0 : utSz==="utas" ? Number(w.utasDij??B.utasDij)||0 : 0;
@@ -621,6 +627,7 @@ function szamol(naplo, munkasok, tabla, cur, beall){
         tulora = napO>0 ? sT*o/napO : 0;
         utTulora = (uV>0 ? vT*u.vissza/uV : 0) + (uO>0 ? oT*u.oda/uO : 0);
       }
+      if(hetvege){ tulora=o; utTulora=utazassal?utOra:0; pct=hvPct; }
       const munkaber=oraber*o, tuloraPotlek=oraber*tulora*pct/100;
       const utDij=utOra*utDijOra, utPotlek=utDijOra*utTulora*pct/100;
       const kmDij=(n.utazas?.autok||[]).filter(a=>vanSajatId(a.auto)&&(a.sofor||"").trim()===nev).reduce((s2,a)=>s2+(Number(a.kmDij)||0),0);
@@ -633,7 +640,7 @@ function szamol(naplo, munkasok, tabla, cur, beall){
       const model = mt ? mt.model : (w.berModell || null);
       const seg = mt ? mt.tol+"|"+(mt.ig||"") : "";
       const kind = model?.jogviszony==="bejelentett"?"bejelentett":model?.jogviszony==="alkalmi"?"alkalmi":model?.jogviszony==="ev"?"ev":"regi";
-      rows.push({id:n.id,datum:n.datum,ho,ev,projekt:n.projekt||"",nev,ora:o,jelen,szunet,zseb,kmDij,oraber,munkaber,tulora,tuloraPct:pct,tuloraPotlek,utSzerep:utSz,utOra,utDijOra,utDij,utTulora,utPotlek,potlek,potlekTagok,jarulek:0,ossz:0,kind,model,seg,mt,w,m,szakma:m?.szakma||"",tipus:w.tipus||m?.tipus||""});
+      rows.push({id:n.id,datum:n.datum,ho,ev,projekt:n.projekt||"",nev,ora:o,jelen,szunet,zseb,kmDij,oraber,munkaber,tulora,tuloraPct:pct,hetvege,tuloraPotlek,utSzerep:utSz,utOra,utDijOra,utDij,utTulora,utPotlek,potlek,potlekTagok,jarulek:0,ossz:0,kind,model,seg,mt,w,m,szakma:m?.szakma||"",tipus:w.tipus||m?.tipus||""});
     });
   });
   // 2. kör: egyéni vállalkozók havi közterhe (a havi kifizetésekből)
@@ -1299,6 +1306,8 @@ function oraKartya(){
   return `<div class="card"><div class="h2" style="margin-bottom:4px">Órabér, túlóra és utazási díj</div><div class="sub" style="margin-bottom:12px">Az órabért a munkavállalónál adod meg (nettó Ft/óra). A díjakat minden bejegyzés a mentéskor rögzíti, a változás csak az új napokra hat.</div>
     <div class="r2"><div class="fld"><label class="lbl">Napi rendes munkaidő, óra</label><input id="o_rendes" class="inp" type="number" inputmode="decimal" step="0.5" value="${c.rendesOra}"/></div>
       <div class="fld"><label class="lbl">Túlórapótlék</label><div class="seg">${[25,50].map(k=>`<button class="${Number(c.tuloraPct)===k?"on":""}" onclick="oraBeallit({tuloraPct:${k}})">${k}%</button>`).join("")}</div></div></div>
+    <div class="tgl" style="margin-top:2px"><div><div style="font-weight:700;font-size:14.5px">Hétvégi pótlék</div><div class="sub" style="font-size:12.5px;margin-top:2px">Szombaton és vasárnap az egész nap pótlékos: minden óra után órabér + ${Number(c.hetvegePct)||50}%${c.tuloraAlap==="utazassal"?", az utazás is":""}. A napi túlóra ilyenkor nem jön rá külön. Csak az ezután rögzített napokra hat.</div></div><button class="switch ${c.hetvegeBe?"on":""}" onclick="oraBeallit({hetvegeBe:${!c.hetvegeBe}})"></button></div>
+    ${c.hetvegeBe?`<label class="lbl">Hétvégi pótlék mértéke</label><div class="seg" style="margin-bottom:12px">${[25,50,100].map(k=>`<button class="${Number(c.hetvegePct)===k?"on":""}" onclick="oraBeallit({hetvegePct:${k}})">${k}%</button>`).join("")}</div>`:""}
     <label class="lbl">Mi számít bele a napi ${Number(c.rendesOra)||8} órába (túlóra felett)?</label>
     <div class="seg" style="margin-bottom:6px">${[["munka","Csak az építkezés"],["utazassal","Utazással együtt"]].map(([k,l])=>`<button class="${(c.tuloraAlap||"munka")===k?"on":""}" onclick="oraBeallit({tuloraAlap:'${k}'})">${l}</button>`).join("")}</div>
     <div class="sub" style="font-size:12px;margin-bottom:12px">${c.tuloraAlap==="utazassal"
@@ -1325,7 +1334,7 @@ function oraKartya(){
     <div class="tgl"><div><div style="font-weight:700;font-size:14.5px">Eltérő munkaidő kezelése</div><div class="sub" style="font-size:12.5px;margin-top:2px">Ha a dolgozó maga rögzít, és az órája eltér a csapat aznapi óráitól: kis eltérésnél automatikusan a csapatéhoz igazít, nagynál jelzi az adminnak (Áttekintés)</div></div><button class="switch ${c.korrBe!==false?"on":""}" onclick="oraBeallit({korrBe:${c.korrBe===false}})"></button></div>
     ${c.korrBe!==false?`<label class="lbl">Automatikus igazítás határa</label><div class="seg" style="margin-bottom:12px">${[15,30,45,60].map(k=>`<button class="${Number(c.korrTures)===k?"on":""}" onclick="oraBeallit({korrTures:${k}})">${k} perc</button>`).join("")}</div>`:""}
     <button class="btn p full" style="margin-top:8px" onclick="oraMent()">${ic("check","sm")} Mentés</button>
-    <div class="hint" style="margin-top:12px">${ic("info")}<div>A napi ${c.rendesOra} óra feletti munka ${c.tuloraPct}%-os pótlékkal számít (Mt. 143. §: rendkívüli munkaidőre legalább 50%, kivéve ha munkaszerződés vagy kollektív szerződés mást enged). Az utazási idő nem számít bele a túlórába. Ha valaki korábban hazamegy, csak a ledolgozott órák számítanak.${c.szunetBe?` Ebédszünet: ${c.szunetPerc} perc, ha az aznapi jelenlét ${Number(c.szunetFelett)||6} óránál több (Mt. 103. §: a munkaközi szünet nem munkaidő).`:""}</div></div></div>`;
+    <div class="hint" style="margin-top:12px">${ic("info")}<div>A napi ${c.rendesOra} óra feletti munka ${c.tuloraPct}%-os pótlékkal számít (Mt. 143. §: rendkívüli munkaidőre legalább 50%, kivéve ha munkaszerződés vagy kollektív szerződés mást enged). Az utazási idő nem számít bele a túlórába. ${c.hetvegeBe?` Hétvégén az egész nap ${Number(c.hetvegePct)||50}%-os pótlékkal számít.`:""} Ha valaki korábban hazamegy, csak a ledolgozott órák számítanak.${c.szunetBe?` Ebédszünet: ${c.szunetPerc} perc, ha az aznapi jelenlét ${Number(c.szunetFelett)||6} óránál több (Mt. 103. §: a munkaközi szünet nem munkaidő).`:""}</div></div></div>`;
 }
 window.terkepMent = async () => {
   const v={indulas:(document.getElementById("t_ind").value||"").trim()||"Várpalota"};
@@ -1510,7 +1519,7 @@ function vRogzit(){
 }
 window.valPrj = i => { const p=aktivProjektek()[i]; if(!p)return; S.form.projekt=p.nev; ls.set("ck3_lastPrj",p.nev); render(); };
 function snapshot(m){ const c=oraCfg(); return {berModell:modelOf(m),tipus:m?.tipus||"",napidij:Number(m?.napidij||0),bejelentes:Number(m?.bejelentes||0),szocho:Number(m?.szocho||0),berTipus:"ora",oraber:Math.round(oraberOf({},m)*100)/100,
-  soforDij:Number(c.soforDij)||0,utasDij:Number(c.utasDij)||0,rendesOra:Number(c.rendesOra)||8,tuloraPct:Number(c.tuloraPct)||0,szunetPerc:c.szunetBe?Number(c.szunetPerc)||0:0,szunetFelett:Number(c.szunetFelett)||6,tbDolgozo:!!c.tbDolgozo,szjaDolgozo:!!c.szjaDolgozo,berRogzitve:new Date().toISOString()}; }
+  soforDij:Number(c.soforDij)||0,utasDij:Number(c.utasDij)||0,rendesOra:Number(c.rendesOra)||8,tuloraPct:Number(c.tuloraPct)||0,hetvegePct:c.hetvegeBe?Number(c.hetvegePct)||0:0,szunetPerc:c.szunetBe?Number(c.szunetPerc)||0:0,szunetFelett:Number(c.szunetFelett)||6,tbDolgozo:!!c.tbDolgozo,szjaDolgozo:!!c.szjaDolgozo,berRogzitve:new Date().toISOString()}; }
 function utkozesek(datum,tagok,kiveveId,utDoc){
   const out=[], R=Number(oraCfg().rendesOra)||8;
   Object.entries(tagok).forEach(([nev,o])=>{
@@ -1830,7 +1839,7 @@ function vBer(){
     const D=sumBy(rows.filter(r=>!r.fedetlen),"datum").sort((a,b)=>b.k.localeCompare(a.k));
     D.forEach(x=>{ const rr=rows.filter(r=>r.datum===x.k&&!r.fedetlen);
       h+=`<div class="card"><div class="card-h" style="margin-bottom:6px"><div><div class="h2">${fmtDay(x.k)}</div><div class="sub">${uniq(rr.map(r=>r.projekt)).map(esc).join(", ")}</div></div><b class="num" style="font-size:16px">${ft(x.ossz)}</b></div>
-        <table class="tbl num">${rr.map(r=>`<tr><td>${esc(r.nev)}${r.potlek?` <span class="badge g">+pótlék</span>`:""}${r.tulora?` <span class="badge a">túlóra ${Math.round(r.tulora*10)/10}h</span>`:""}${r.utSzerep?` <span class="badge b">${r.utSzerep==="sofor"?"sofőr":"utas"} ${String(r.utOra).replace(".",",")}h</span>`:""}</td><td class="r muted">${(Math.round(r.ora*100)/100).toLocaleString("hu-HU")}h</td><td class="r">${ft(r.ossz)}</td></tr>`).join("")}</table></div>`; });
+        <table class="tbl num">${rr.map(r=>`<tr><td>${esc(r.nev)}${r.potlek?` <span class="badge g">+pótlék</span>`:""}${r.hetvege?` <span class="badge a">hétvége +${r.tuloraPct}%</span>`:r.tulora?` <span class="badge a">túlóra ${Math.round(r.tulora*10)/10}h</span>`:""}${r.utSzerep?` <span class="badge b">${r.utSzerep==="sofor"?"sofőr":"utas"} ${String(r.utOra).replace(".",",")}h</span>`:""}</td><td class="r muted">${(Math.round(r.ora*100)/100).toLocaleString("hu-HU")}h</td><td class="r">${ft(r.ossz)}</td></tr>`).join("")}</table></div>`; });
     h+=fdKartya;
   }
   h+=`<div class="hint" style="margin-top:14px">${ic("info")}<div>Koppints egy névre a számítás részletes levezetéséért. Munkabér = ledolgozott óra × órabér; a napi ${oraCfg().rendesOra} óra feletti rész ${oraCfg().tuloraPct}%-os pótlékkal; utazás = oda-vissza idő × sofőr- vagy utasdíj. Bejelentetteknél és egyéni vállalkozóknál a havi adó és járulék a hónap összes munkanapjára oszlik (munkanaponként 8 óra); egy rögzített napra így csak a napi rész jut, a rögzítés nélküli munkanapok része külön, „${FEDETLEN}” tételként szerepel – a havi összeg változatlan. Alkalmiaknál a napi közteher naponta egyszer számít.</div></div>`;
@@ -2463,10 +2472,11 @@ function berReszlet(nev){
       <tr><td>Ledolgozott idő</td><td>${napok.length} nap · ${Math.round(t.ora*10)/10} óra</td></tr>
       ${t.szunet>1e-9?`<tr><td>Ebédszünet levonva<div class="m">${r1(t.jelen).toLocaleString("hu-HU")} óra jelenlét − ${r1(t.szunet).toLocaleString("hu-HU")} óra szünet = ${r1(t.ora).toLocaleString("hu-HU")} fizetett óra</div></td><td>–</td></tr>`:""}
       <tr><td>Munkabér<div class="m">${oraberek.length===1?`${r1(t.ora).toLocaleString("hu-HU")} óra × ${ft(oraberek[0])}/óra`:"óra × órabér, naponként (az órabér változott az időszakban)"}</div></td><td>${ft(t.munkaber)}</td></tr>
-      ${t.tuloraPotlek?`<tr><td>Túlórapótlék<div class="m">${r1(t.tulora).toLocaleString("hu-HU")} óra túlóra × órabér × ${egy(rows.filter(r=>r.tulora),"tuloraPct")??"–"}%</div></td><td>${ft(t.tuloraPotlek)}</td></tr>`:""}
+      ${(()=>{ const kn=rows.filter(r=>!r.hetvege&&r.tulora), knP=sum(kn,"tuloraPotlek"); return knP>0.5?`<tr><td>Túlórapótlék<div class="m">${r1(sum(kn,"tulora")).toLocaleString("hu-HU")} óra túlóra × órabér × ${egy(kn,"tuloraPct")??"–"}%</div></td><td>${ft(knP)}</td></tr>`:""; })()}
+      ${(()=>{ const hv=rows.filter(r=>r.hetvege), hvP=sum(hv,"tuloraPotlek")+sum(hv,"utPotlek"); return hvP>0.5?`<tr><td>Hétvégi pótlék<div class="m">${uniq(hv.map(r=>r.datum)).length} hétvégi nap, ${r1(sum(hv,"tulora")).toLocaleString("hu-HU")} óra × órabér × ${egy(hv,"tuloraPct")??"–"}%${sum(hv,"utPotlek")>0.5?` + ${r1(sum(hv,"utTulora")).toLocaleString("hu-HU")} óra utazás × díj × ${egy(hv,"tuloraPct")??"–"}%`:""}</div></td><td>${ft(hvP)}</td></tr>`:""; })()}
       ${sof.length?`<tr><td>Sofőrdíj<div class="m">${sof.length} nap, ${r1(sum(sof,"utOra")).toLocaleString("hu-HU")} óra utazás${egy(sof,"utDijOra")!=null?` × ${ft(egy(sof,"utDijOra"))}/óra`:""}</div></td><td>${ft(sum(sof,"utDij"))}</td></tr>`:""}
       ${uta.length?`<tr><td>Utasdíj<div class="m">${uta.length} nap, ${r1(sum(uta,"utOra")).toLocaleString("hu-HU")} óra utazás${egy(uta,"utDijOra")!=null?` × ${ft(egy(uta,"utDijOra"))}/óra`:""}</div></td><td>${ft(sum(uta,"utDij"))}</td></tr>`:""}
-      ${t.utPotlek>0.5?`<tr><td>Utazási túlórapótlék<div class="m">a napi munkaidő (utazással együtt) 8 óra feletti része a hazaúton: ${r1(t.utTulora).toLocaleString("hu-HU")} óra × sofőr-/utasdíj × ${egy(rows.filter(r=>r.utTulora),"tuloraPct")??"–"}%</div></td><td>${ft(t.utPotlek)}</td></tr>`:""}
+      ${(()=>{ const kn=rows.filter(r=>!r.hetvege&&r.utTulora), P=sum(kn,"utPotlek"); return P>0.5?`<tr><td>Utazási túlórapótlék<div class="m">a napi munkaidő (utazással együtt) 8 óra feletti része a hazaúton: ${r1(sum(kn,"utTulora")).toLocaleString("hu-HU")} óra × sofőr-/utasdíj × ${egy(kn,"tuloraPct")??"–"}%</div></td><td>${ft(P)}</td></tr>`:""; })()}
       ${t.levonas>0.5?`<tr><td>Kereset összesen</td><td>${ft(t.zseb)}</td></tr>
       <tr><td>Levonva a kifizetésből<div class="m">a munkavállaló fizeti:${t.levTb>0.5?` TB ${ft(t.levTb)}`:""}${t.levSzja>0.5?`${t.levTb>0.5?" +":""} SZJA ${ft(t.levSzja)}`:""}${rows.some(r=>r.levKorlat)?`<br/>a havi TB/SZJA több lett volna, mint a kereset – csak a kereset erejéig vonható le, a különbözetet a cég fizeti`:""}</div></td><td>−${ft(t.levonas)}</td></tr>
       <tr><td><b>Nettó (kézhez)</b></td><td>${ft(t.zseb-t.levonas)}</td></tr>`:`<tr><td><b>Nettó (kézhez)</b></td><td>${ft(t.zseb)}</td></tr>`}
@@ -2585,6 +2595,16 @@ const PROBAK = [
   {nev:"Utazás külön irányonként: odaút 52 perc + visszaút 61 perc = 113 perc → negyedórára 2 óra", f:()=>utIdoOV(52,61,15), v:2},
   {nev:"Utazás külön irányonként: odaút 53 perc + visszaút 57 perc = 110 perc → negyedórára 1,75 óra", f:()=>utIdoOV(53,57,15), v:1.75},
   {nev:"Bejelentett, túlórával és sofőrdíjjal: a havi közteher nem változik, csak a nettó", f:()=>{ const r=szamol([{id:"a",datum:"2026-10-05",projekt:"A",utazas:{ido:1,autok:[{auto:"c1",sofor:"X",utasok:[]}]},brigad:[{nev:"X",munkaorák:10,oraber:4000}]}],[{nev:"X",jogviszony:"bejelentett",berKat:"garber",munkaido:8}],{},"2026-11"); return Math.round(r.reduce((a,x)=>a+x.jarulek,0))+Math.round(r[0].zseb); }, v:173538+40000+4000+2000},
+  // ── Hétvégi pótlék (egész napra) ──
+  {nev:"Hétvégi pótlék 50%, szombat 8 óra: 8 × 3 000 × 1,5", f:()=>szamol([{id:"a",datum:"2026-11-14",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12",{hetvegeBe:true,hetvegePct:50})[0].zseb, v:36000},
+  {nev:"Hétvégi pótlék, vasárnap 10 óra: nem halmozódik a túlórával (10 × 3 000 × 1,5)", f:()=>szamol([{id:"a",datum:"2026-11-15",projekt:"A",brigad:[{nev:"X",munkaorák:10,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12",{hetvegeBe:true,hetvegePct:50})[0].zseb, v:45000},
+  {nev:"Hétvégi pótlék 100%, szombat 6 óra: 6 × 3 000 × 2", f:()=>szamol([{id:"a",datum:"2026-11-14",projekt:"A",brigad:[{nev:"X",munkaorák:6,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12",{hetvegeBe:true,hetvegePct:100})[0].zseb, v:36000},
+  {nev:"Hétvégi pótlék hétköznap nem jár (kedd 8 óra)", f:()=>szamol([{id:"a",datum:"2026-11-10",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12",{hetvegeBe:true,hetvegePct:50})[0].zseb, v:24000},
+  {nev:"Hétvégi pótlék kikapcsolva: szombat 8 óra sima órabér", f:()=>szamol([{id:"a",datum:"2026-11-14",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12")[0].zseb, v:24000},
+  {nev:"Hétvégi pótlék: a funkció előtti bejegyzésre nem hat (rögzített túlóra-%, hétvégi nincs)", f:()=>szamol([{id:"a",datum:"2026-11-14",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:3000,tuloraPct:50}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12",{hetvegeBe:true,hetvegePct:50})[0].zseb, v:24000},
+  {nev:"Hétvégi pótlék, utazással együtt: utas 1+6+1 óra, 5 000 Ft/óra → 6 × 7 500 + 2 × 1 500", f:()=>Math.round(szamol([{id:"a",datum:"2026-11-14",projekt:"A",utazas:{ido:2,oda:60,vissza:60,autok:[{auto:"c",sofor:"S",utasok:["U"]}]},brigad:[{nev:"U",munkaorák:6,oraber:5000}]}],[],{},"2026-12",{tuloraAlap:"utazassal",hetvegeBe:true,hetvegePct:50,utasDij:1000})[0].zseb), v:48000},
+  {nev:"Hétvégi pótlék, csak építkezés mód: az utazás sima díjjal (6 × 7 500 + 2 × 1 000)", f:()=>Math.round(szamol([{id:"a",datum:"2026-11-14",projekt:"A",utazas:{ido:2,oda:60,vissza:60,autok:[{auto:"c",sofor:"S",utasok:["U"]}]},brigad:[{nev:"U",munkaorák:6,oraber:5000}]}],[],{},"2026-12",{hetvegeBe:true,hetvegePct:50,utasDij:1000})[0].zseb), v:47000},
+  {nev:"Hétvégi pótlék: két projekt szombaton (5 + 3 óra), önellenőrzés hibátlan", f:()=>{ const rows=szamol([{id:"a",datum:"2026-11-14",projekt:"A",brigad:[{nev:"X",munkaorák:5,oraber:3000}]},{id:"b",datum:"2026-11-14",projekt:"B",brigad:[{nev:"X",munkaorák:3,oraber:3000}]}],[{nev:"X",jogviszony:"alkalmi"}],{},"2026-12",{hetvegeBe:true,hetvegePct:50}); return ellenoriz(rows,"2026-12").ok ? Math.round(rows[0].zseb+rows[1].zseb) : -1; }, v:36000},
 ];
 function ellenorzoKartya(){
   const eredm=PROBAK.map(t=>{ let x; try{x=t.f();}catch(e){x=NaN;} return {...t,x,ok:Math.abs(x-t.v)<(Number.isInteger(t.v)?0.5:0.005)}; }); // forintnál kerekítési tűrés, óránál pontos
