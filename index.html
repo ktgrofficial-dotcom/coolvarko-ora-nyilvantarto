@@ -333,7 +333,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.13.0";
+const VERZIO = "3.14.0";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -442,6 +442,10 @@ const unnep = s => unnepek(+s.slice(0,4))[s]||null;
 const ALAP_KULCSOK = {
   "2025": {minber:290800, garber:348800, szja:15, tb:18.5, szocho:13, szochoSzorzo:112.5, efo:1.5, csk1:15000, csk2:30000, csk3:49500},
   "2026": {minber:322800, garber:373200, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000},
+  // 2027: minimálbér 347 000, garantált bérminimum 396 000 (VKF-megállapodás, 2026. nov.); TB 18,5% és szocho 13% változatlan;
+  // új adójóváírás (Szja tv., 2026. évi törvény, kihirdetve 2026. nov. 30.): a minimálbérig a bér 6%-a, felette 6% × (2 × minimálbér − bér), 0 alá nem megy.
+  // A családi kedvezmény összege és feltételei változatlanok (adókedvezményként, a jóváírás után érvényesítve).
+  "2027": {minber:347000, garber:396000, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000, jovairas:6},
 };
 // Órabéres beállítások alapértékei (Beállítások → Órabér, túlóra és utazási díj)
 // ── Saját autó km-térítése (kiküldetési rendelvény szerinti elszámolás, Szja tv. 3. sz. melléklet):
@@ -529,6 +533,9 @@ function bejelentettHavi(model, ev, tabla, ho, arany){
     res.B+=B; res.tb+=tb; res.szja+=szja; res.szochoBrutto+=szB; res.szochoKedv+=szK; res.szocho+=szB-szK; res.min30tb+=mtb; res.min30szocho+=msz; res.min30+=mtb+msz;
     res.szerz.push({...c,B,tb,szja,szB,szK,ka,kul,mtb,msz});
   });
+  // Adójóváírás (2027-től): a számított SZJA-t csökkenti, a kedvezmények előtt. A havi bérre (több szerződésnél együtt) számolva.
+  res.szjaSzamitott=res.szja; res.jov=0;
+  if(Number(k.jovairas)>0 && res.szja>0){ const j=Math.round(Math.max(0, Math.min(res.B, 2*k.minber-res.B))*Number(k.jovairas)/100); res.jov=Math.min(res.szja,j); res.szja-=res.jov; }
   const K=csaladiKedv(model.gyerekek,k), kSzja=Math.min(res.szja,K), kTb=Math.min(res.tb,K-kSzja);
   res.kedv=kSzja+kTb; res.kSzja=kSzja; res.kTb=kTb;
   res.ossz=res.tb+res.szja-res.kedv+res.szocho+res.min30;
@@ -583,6 +590,7 @@ function evHaviSzamol(model, ev, honapok, tabla){
 }
 // Tiszta függvény: bemenet a napló, a munkavállalók, a kulcstábla és a folyó hónap. Kimenet: soronkénti költség.
 const FEDETLEN = "Le nem fedett havi teher";
+const kovHo = ho => { const [y,m]=ho.split("-").map(Number); return m===12 ? (y+1)+"-01" : y+"-"+String(m+1).padStart(2,"0"); };
 const hoUtolsoNap = ho => { const [y,m]=ho.split("-").map(Number); return ho+"-"+String(new Date(y,m,0).getDate()).padStart(2,"0"); };
 function szamol(naplo, munkasok, tabla, cur, beall){
   const B={...ORA_ALAP, ...(beall||{})};
@@ -2377,13 +2385,14 @@ function haviTablaBej(e){
       <table class="calc">
         ${H.szerz.map((c,i)=>`<tr><td>Bejelentett bruttó${H.szerz.length>1?` (${i+1}.)`:""}<div class="m">${c.berKat==="egyeni"?"egyéni összeg":`${c.berKat==="garber"?"garantált bérminimum":"minimálbér"} ${ft(c.berKat==="garber"?k.garber:k.minber)} × ${c.munkaido}/8 óra`}</div></td><td>${ft(c.B)}</td></tr>`).join("")}
         <tr><td>TB-járulék <span class="m">${pct(k.tb)}</span></td><td>${ft(H.tb)}</td></tr>
-        <tr><td>SZJA <span class="m">${H.szja?pct(k.szja):"mentes"}</span></td><td>${ft(H.szja)}</td></tr>
+        <tr><td>SZJA <span class="m">${H.szjaSzamitott?pct(k.szja):"mentes"}</span></td><td>${ft(H.szjaSzamitott)}</td></tr>
+        ${H.jov?`<tr><td>Adójóváírás <span class="m">${pct(k.jovairas)}${H.B>k.minber?", minimálbér felett csökkenő":""}</span></td><td>− ${ft(H.jov)}</td></tr>`:""}
         ${H.kedv?`<tr><td>Családi kedvezmény <span class="m">${e.gyerekek} gyermek</span></td><td>− ${ft(H.kedv)}</td></tr>`:""}
         <tr><td>Szociális hozzájárulási adó <span class="m">${pct(k.szocho)}</span></td><td>${ft(H.szochoBrutto)}</td></tr>
         ${H.szochoKedv?`<tr><td>Szocho-kedvezmény</td><td>− ${ft(H.szochoKedv)}</td></tr>`:""}
         ${H.min30?`<tr><td>Minimálbér 30%-a alatti alap miatt<div class="m">munkáltatói TB + szocho a különbözet után</div></td><td>${ft(H.min30)}</td></tr>`:""}
         <tr class="t"><td>Havi összesen</td><td>${ft(H.ossz)}</td></tr>
-      </table><div class="sub" style="font-size:12px;margin-top:6px">≈ ${ft(H.ossz/mn)} munkanaponként ebben a hónapban (${mn} munkanap). Ezt fizeti a cég a nettó bérén felül.</div></div>`;
+      </table><div class="sub" style="font-size:12px;margin-top:6px">≈ ${ft(H.ossz/mn)} munkanaponként ebben a hónapban (${mn} munkanap). Ezt fizeti a cég a nettó bérén felül.${(()=>{ const kh=kovHo(thisMonth()); if(kh.slice(0,4)===ev||!ALAP_KULCSOK[kh.slice(0,4)]&&!S.kulcsok?.[kh.slice(0,4)]) return ""; const H2=bejelentettHavi(modelOf({...e,jogviszony:"bejelentett"}),kh.slice(0,4),S.kulcsok,kh,1); return H2.ossz!==H.ossz?`<br/><b>${kh.slice(0,4)}. januártól:</b> ${ft(H2.ossz)} havonta (bruttó ${ft(H2.B)}${H2.jov?`, adójóváírás − ${ft(H2.jov)}`:""}).`:""; })()}</div></div>`;
   return h;
 }
 function berUrlap(e){
@@ -2562,11 +2571,12 @@ function kulcsKartya(){
     <div class="r2">${f("szocho","Szocho, %",0.1)}${f("efo","Alkalmi napi közteher, a minimálbér %-a",0.05)}</div>
     <div class="r2">${f("csk1","Családi kedv. 1 gyermek, Ft/hó",1000)}${f("csk2","Családi kedv. 2 gyermek, Ft/gyermek/hó",1000)}</div>
     <div class="r2">${f("csk3","Családi kedv. 3+ gyermek, Ft/gyermek/hó",1000)}${f("szochoSzorzo","EV szocho minimum alap, a minimum %-a",0.5)}</div>
+    <div class="r2">${f("jovairas","Adójóváírás, a bér %-a (2027-től; 0 = nincs)",0.5)}<div></div></div>
     <button class="btn p" onclick="kulcsMent()">${ic("check","sm")} ${ev}. évi kulcsok mentése</button></div>`;
 }
 window.kulcsMent = async () => {
-  const e=S._kE, ev=e.ev, keys=["minber","garber","tb","szja","szocho","efo","csk1","csk2","csk3","szochoSzorzo"], v={};
-  for(const k of keys){ const x=Number(String(e[k]).replace(",",".")); if(!Number.isFinite(x)||x<0){toast("Hibás érték: "+k,false);return;} v[k]=x; }
+  const e=S._kE, ev=e.ev, keys=["minber","garber","tb","szja","szocho","efo","csk1","csk2","csk3","szochoSzorzo","jovairas"], v={};
+  for(const k of keys){ const x=Number(String(e[k]??0).replace(",",".")); if(!Number.isFinite(x)||x<0){toast("Hibás érték: "+k,false);return;} v[k]=x; }
   if(v.minber<100000||v.garber<v.minber){toast("Ellenőrizd a minimálbért és a garantált bérminimumot",false);return;}
   if([v.tb,v.szja,v.szocho].some(x=>x>50)||v.efo>10){toast("Valamelyik százalék gyanúsan nagy",false);return;}
   const evek={...(S.kulcsok||{}),[ev]:v};
@@ -2615,6 +2625,13 @@ const PROBAK = [
   {nev:"Havi teher munkanapokra: a teljes hónap ledolgozva (minden munkanap 8 óra) → nincs „le nem fedett” tétel", f:()=>{ const nap=[]; for(let d=1;d<=31;d++){ const ds="2026-10-"+String(d).padStart(2,"0"); if(munkanapok("2026-10")&&munkanapokKozott("2026-10",ds,ds)===1) nap.push({id:"n"+d,datum:ds,projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:4500}]}); } const r=szamol(nap,[{nev:"X",jogviszony:"bejelentett",berKat:"garber",munkaido:8}],{},"2026-11"); return (!r.some(x=>x.fedetlen) && Math.round(r.reduce((a,x)=>a+x.jarulek,0))===173538 && nap.length===munkanapok("2026-10"))?1:0; }, v:1},
   {nev:"Havi teher munkanapokra: EV 2 nap → napi rész + „le nem fedett”, önellenőrzés hibátlan", f:()=>{ const rows=szamol([{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"E",munkaorák:8,oraber:4500}]},{id:"b",datum:"2026-10-06",projekt:"B",brigad:[{nev:"E",munkaorák:6,oraber:4500}]}],[{nev:"E",jogviszony:"ev",evAllas:"fo",kh:80,evMinAlap:"minber",evFix:20000}],{},"2026-11"); const f=rows.find(x=>x.fedetlen), mn=munkanapok("2026-10"), H=f.reszlet.H.ossz; return Math.abs(rows[0].jarulek-H*8/(mn*8))<0.01 && Math.abs(rows[1].jarulek-H*6/(mn*8))<0.01 && ellenoriz(rows,"2026-11").ok ? 1:0; }, v:1},
   {nev:"Havi teher munkanapokra: folyó hónap, TB a dolgozóé → a még le nem vont rész is a havi teherben, összesen = havi teher", f:()=>{ const rows=szamol([{id:"a",datum:"2026-12-01",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:20000,tbDolgozo:true}]}],[{nev:"X",jogviszony:"bejelentett",berKat:"minber",munkaido:8}],{},"2026-12"); const H=rows[0].reszlet.H.ossz; return Math.abs(rows.reduce((a,x)=>a+x.jarulek+x.levonas+(x.reszlet?.levVarhato||0),0)-H)<0.01 && ellenoriz(rows,"2026-12").ok ?1:0; }, v:1},
+  {nev:"2027 – minimálbér 8 óra: TB 64 195 + SZJA 31 230 (52 050 − 20 820 jóváírás) + szocho 45 110 = 140 535; nettó 251 575", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8},"2027",{},"2027-01",1); return H.tb===64195&&H.jov===20820&&H.szja===31230&&H.szocho===45110&&H.B-H.tb-H.szja===251575?H.ossz:-1; }, v:140535},
+  {nev:"2027 – garantált bérminimum 8 óra: jóváírás 6% × (694 000 − 396 000) = 17 880; összesen 166 260; nettó 281 220", f:()=>{ const H=bejelentettHavi({berKat:"garber",munkaido:8},"2027",{},"2027-01",1); return H.jov===17880&&H.B-H.tb-H.szja===281220?H.ossz:-1; }, v:166260},
+  {nev:"2027 – minimálbér 6 óra: jóváírás a bér 6%-a (15 615), összesen 105 402", f:()=>bejelentettHavi({berKat:"minber",munkaido:6},"2027",{},"2027-01",1).ossz, v:105402},
+  {nev:"2027 – egyéni bruttó 694 000 (2× minimálbér): nincs jóváírás; 500 000: 11 640", f:()=>bejelentettHavi({berKat:"egyeni",egyeniBrutto:694000},"2027",{},"2027-01",1).jov*1e6+bejelentettHavi({berKat:"egyeni",egyeniBrutto:500000},"2027",{},"2027-01",1).jov, v:11640},
+  {nev:"2027 – SZJA-mentes (25 év alatti): nincs SZJA, nincs jóváírás", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8,szjaMentes:true,szjaOk:"egyeb"},"2027",{},"2027-01",1); return H.szja+H.jov; }, v:0},
+  {nev:"2027 – garantált bérminimum, 1 gyermek: családi kedvezmény a jóváírás után (41 520 − 20 000)", f:()=>{ const H=bejelentettHavi({berKat:"garber",munkaido:8,gyerekek:1},"2027",{},"2027-01",1); return H.szja-H.kSzja; }, v:21520},
+  {nev:"2026-ban nincs adójóváírás (minimálbér 8 óra = 150 102)", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8},"2026",{},"2026-12",1); return H.jov*1e6+H.ossz; }, v:150102},
   {nev:"Kapcsoló ki: nincs levonás, a cég fizeti a teljes 150 102-t", f:()=>{ const r=szamol([{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:4500}]}],[{nev:"X",jogviszony:"bejelentett",berKat:"minber",munkaido:8}],{},"2026-11"); return Math.round(r.reduce((a,x)=>a+x.jarulek+x.levonas*1000,0)); }, v:150102},
   {nev:"EV, TB a vállalkozóé: cég terhe + levonás = a teljes havi teher", f:()=>{ const n=[{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"E",munkaorák:8,oraber:4500,tbDolgozo:true}]}], m=[{nev:"E",jogviszony:"ev",evAllas:"fo",kh:80,evMinAlap:"minber",evFix:20000}]; const S2=rs=>rs.reduce((x,y)=>x+y.jarulek+y.levonas,0); const a=szamol(n,m,{},"2026-11"), b=szamol([{...n[0],brigad:[{nev:"E",munkaorák:8,oraber:4500}]}],m,{},"2026-11"); return Math.round(S2(a))===Math.round(S2(b)) && a[0].levonas>0 ? 1 : 0; }, v:1},
   {nev:"Alapnorma: gázolaj 1501–2000 cm³ = 6,7 l/100 km (60/1992. Korm. r.)", f:()=>alapnorma("dizel",1900), v:6.7},
