@@ -333,7 +333,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.14.0";
+const VERZIO = "3.14.1";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -441,11 +441,11 @@ const unnep = s => unnepek(+s.slice(0,4))[s]||null;
 //  • Brigádvezetői pótlék: Ft/fő/nap, ha a megjelölt tag ugyanabban a bejegyzésben dolgozott.
 const ALAP_KULCSOK = {
   "2025": {minber:290800, garber:348800, szja:15, tb:18.5, szocho:13, szochoSzorzo:112.5, efo:1.5, csk1:15000, csk2:30000, csk3:49500},
-  "2026": {minber:322800, garber:373200, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000},
+  "2026": {minber:322800, garber:373200, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000, khAlt:45},
   // 2027: minimálbér 347 000, garantált bérminimum 396 000 (VKF-megállapodás, 2026. nov.); TB 18,5% és szocho 13% változatlan;
   // új adójóváírás (Szja tv., 2026. évi törvény, kihirdetve 2026. nov. 30.): a minimálbérig a bér 6%-a, felette 6% × (2 × minimálbér − bér), 0 alá nem megy.
   // A családi kedvezmény összege és feltételei változatlanok (adókedvezményként, a jóváírás után érvényesítve).
-  "2027": {minber:347000, garber:396000, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000, jovairas:6},
+  "2027": {minber:347000, garber:396000, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000, jovairas:6, khAlt:50},
 };
 // Órabéres beállítások alapértékei (Beállítások → Órabér, túlóra és utazási díj)
 // ── Saját autó km-térítése (kiküldetési rendelvény szerinti elszámolás, Szja tv. 3. sz. melléklet):
@@ -458,7 +458,8 @@ function kmTerites(km, norma, ar, normaKtg){ return (Number(km)||0)*((Number(nor
 // NAV által közzétett, fogyasztási norma szerinti elszámoláshoz alkalmazható üzemanyagárak (Ft/l, piaci árszabás)
 const NAV_UZEMAR = {"2026-01":{benzin:572,dizel:586},"2026-02":{benzin:560,dizel:572},"2026-03":{benzin:564,dizel:578},"2026-04":{benzin:565,dizel:590},
   "2026-05":{benzin:704,dizel:802},"2026-06":{benzin:698,dizel:731},"2026-07":{benzin:662,dizel:677},"2026-08":{benzin:580,dizel:592},
-  "2026-09":{benzin:604,dizel:667},"2026-10":{benzin:605,dizel:681},"2026-11":{benzin:639,dizel:712},"2026-12":{benzin:644,dizel:723}};
+  "2026-09":{benzin:604,dizel:667},"2026-10":{benzin:605,dizel:681},"2026-11":{benzin:639,dizel:712},"2026-12":{benzin:644,dizel:723},
+  "2027-01":{benzin:578,dizel:690}};
 const ORA_ALAP = {rendesOra:8, tuloraPct:50, soforDij:2000, utasDij:1250, kerekites:15, szunetBe:false, szunetPerc:30, szunetFelett:6, tbDolgozo:false, szjaDolgozo:false, normaKtg:15, sajatSoforDij:true, korrBe:true, korrTures:15, tuloraAlap:"munka", szunetAlap:"munka", hetvegeBe:false, hetvegePct:50};
 // TB / SZJA a munkavállalót terheli (Beállítások, mindenkire egyszerre): bejelentetteknél és egyéni vállalkozóknál
 // a TB-járulék és/vagy az SZJA levonódik a kifizetésből (r.levonas), a cég saját terhe (r.jarulek) ennyivel kisebb.
@@ -572,7 +573,8 @@ function evHaviSzamol(model, ev, honapok, tabla){
   const k=kulcs(ev,tabla), out={};
   const F=Number(model.evFix)||0;
   if(model.evMod==="kezi"){ honapok.forEach(h=>{ const x=Number(model.evKezi)||0; out[h.ho]={kezi:true,R:h.Z,fix:F,tb:0,szocho:0,szja:0,egyeb:x,ossz:x+F}; }); return out; }
-  const kh=(Number(model.kh)||80)/100, mentes=k.minber*6, fo=model.evAllas!=="mellek";
+  // A 45%-os beállítás az „általános” költséghányadot jelenti: 2026-ban 45%, 2027-től 50% (Szja tv., NAV-tájékoztató) – évenként a kulcstáblából.
+  const khBe=Number(model.kh)||80, kh=(khBe===45||khBe===50 ? (Number(k.khAlt)||khBe) : khBe)/100, mentes=k.minber*6, fo=model.evAllas!=="mellek";
   const minAlap = fo ? (model.evMinAlap==="garber"?k.garber:k.minber) : 0;
   const szMin = fo ? minAlap*(k.szochoSzorzo??100)/100 : 0;
   let Jytd=0, Tprev=0, Pt=0, Ps=0;
@@ -2428,7 +2430,7 @@ function berUrlap(e){
         <div class="hint">${ic("info")}<div>Vállalkozói SZJA vagy más adózás esetén a könyvelőtől kapott havi összeget írd be.</div></div>`;
     } else {
       h+=`<label class="lbl">Főállású vagy mellékállású?</label>${seg("evAllas",[["fo","Főállású"],["mellek","Mellékállású"]])}<div class="sub" style="font-size:12px;margin:-6px 0 12px">Mellékállású, ha máshol legalább heti 36 órás munkaviszonya van – ilyenkor nincs minimum járulék.</div>
-        <label class="lbl">Költséghányad</label>${seg("kh",[[80,"80% építőipar"],[45,"45% általános"],[90,"90% kisker."]])}
+        <label class="lbl">Költséghányad</label>${seg("kh",[[80,"80% építőipar"],[45,`${kulcs(today().slice(0,4),S.kulcsok).khAlt||45}% általános`],[90,"90% kisker."]])}
         ${e.evAllas!=="mellek"?`<label class="lbl">Járulék minimum alapja</label>${seg("evMinAlap",[["minber","Minimálbér"],["garber","Garantált bérmin."]])}<div class="sub" style="font-size:12px;margin:-6px 0 12px">A könyvelő a minimálbér után számol (TB 59 718 Ft, szocho 41 964 Ft). Ha a vállalkozása szakképzettséget igénylő tevékenység, a garantált bérminimum lehet az alap.</div>`:""}
         <div class="fld" style="max-width:340px"><label class="lbl">Általunk fizetett havi költség (pl. könyvelési díj), Ft</label><input class="inp" type="number" inputmode="numeric" step="1000" value="${esc(e.evFix)}" oninput="S.mEdit.evFix=this.value" onchange="render()"/></div>
         <div class="tgl"><div><div style="font-weight:700;font-size:14.5px">Az adóját a számlájába építi</div><div class="sub" style="font-size:12.5px;margin-top:2px">Kapcsold be, ha nem mi utaljuk az adóját közvetlenül a NAV-nak, hanem ő számlázza ki nekünk – akkor az is a bevétele</div></div><button class="switch ${e.evKiszamlaz===true?"on":""}" onclick="S.mEdit.evKiszamlaz=!S.mEdit.evKiszamlaz;render()"></button></div>`;
@@ -2632,6 +2634,8 @@ const PROBAK = [
   {nev:"2027 – SZJA-mentes (25 év alatti): nincs SZJA, nincs jóváírás", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8,szjaMentes:true,szjaOk:"egyeb"},"2027",{},"2027-01",1); return H.szja+H.jov; }, v:0},
   {nev:"2027 – garantált bérminimum, 1 gyermek: családi kedvezmény a jóváírás után (41 520 − 20 000)", f:()=>{ const H=bejelentettHavi({berKat:"garber",munkaido:8,gyerekek:1},"2027",{},"2027-01",1); return H.szja-H.kSzja; }, v:21520},
   {nev:"2026-ban nincs adójóváírás (minimálbér 8 óra = 150 102)", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8},"2026",{},"2026-12",1); return H.jov*1e6+H.ossz; }, v:150102},
+  {nev:"2027 – EV általános költséghányad 50% (2026-ban 45%): 3 000 000 Ft bevételnél a jövedelem 1 500 000", f:()=>{ const a=evHaviSzamol({evAllas:"mellek",kh:45,evKiszamlaz:false},"2027",[{ho:"2027-01",Z:3000000}],{})["2027-01"], b=evHaviSzamol({evAllas:"mellek",kh:45,evKiszamlaz:false},"2026",[{ho:"2026-01",Z:3000000}],{})["2026-01"]; return a.kh*1000+b.kh; }, v:50045},
+  {nev:"NAV üzemanyagár 2027. január: benzin 578, gázolaj 690 Ft/l", f:()=>NAV_UZEMAR["2027-01"].benzin*1000+NAV_UZEMAR["2027-01"].dizel, v:578690},
   {nev:"Kapcsoló ki: nincs levonás, a cég fizeti a teljes 150 102-t", f:()=>{ const r=szamol([{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:4500}]}],[{nev:"X",jogviszony:"bejelentett",berKat:"minber",munkaido:8}],{},"2026-11"); return Math.round(r.reduce((a,x)=>a+x.jarulek+x.levonas*1000,0)); }, v:150102},
   {nev:"EV, TB a vállalkozóé: cég terhe + levonás = a teljes havi teher", f:()=>{ const n=[{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"E",munkaorák:8,oraber:4500,tbDolgozo:true}]}], m=[{nev:"E",jogviszony:"ev",evAllas:"fo",kh:80,evMinAlap:"minber",evFix:20000}]; const S2=rs=>rs.reduce((x,y)=>x+y.jarulek+y.levonas,0); const a=szamol(n,m,{},"2026-11"), b=szamol([{...n[0],brigad:[{nev:"E",munkaorák:8,oraber:4500}]}],m,{},"2026-11"); return Math.round(S2(a))===Math.round(S2(b)) && a[0].levonas>0 ? 1 : 0; }, v:1},
   {nev:"Alapnorma: gázolaj 1501–2000 cm³ = 6,7 l/100 km (60/1992. Korm. r.)", f:()=>alapnorma("dizel",1900), v:6.7},
