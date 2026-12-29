@@ -333,7 +333,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.15.0";
+const VERZIO = "3.16.0";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -607,8 +607,11 @@ function szamol(naplo, munkasok, tabla, cur, beall){
   const utBenne = (n,nev) => (n?.utazas?.autok||[]).some(a=>(a.sofor||"").trim()===nev || (a.utasok||[]).some(u=>(u||"").trim()===nev));
   // Melyik autóban ült: a másik településről induló autónak saját menetideje lehet (a.ido, a.oda, a.vissza)
   const autoja = (n,nev) => (n?.utazas?.autok||[]).find(a=>(a.sofor||"").trim()===nev || (a.utasok||[]).some(u=>(u||"").trim()===nev));
-  const utIdoNev = (n,nev) => { const a=autoja(n,nev); return a && a.ido!=null ? Number(a.ido)||0 : Number(n.utazas?.ido)||0; };
-  const utReszek = (n,nev) => { const au=autoja(n,nev); if(!au) return {oda:0,vissza:0}; const ido=utIdoNev(n,nev), a=Number(au.ido!=null?au.oda:n.utazas?.oda)||0, b=Number(au.ido!=null?au.vissza:n.utazas?.vissza)||0, f=a>0&&b>0?a/(a+b):0.5; return {oda:ido*f, vissza:ido*(1-f)}; };
+  // a.tagIdo[nev]: a saját beszállási helyétől mért idő; a.ido: régebbi, autónkénti idő; különben a bejegyzés közös ideje
+  const tagI = (n,nev) => { const a=autoja(n,nev); if(!a) return null; const t=a.tagIdo?.[nev]; if(t) return {ido:Number(t.ido)||0,oda:Number(t.oda)||0,vissza:Number(t.vissza)||0};
+    if(a.ido!=null) return {ido:Number(a.ido)||0,oda:Number(a.oda)||0,vissza:Number(a.vissza)||0}; return {ido:Number(n.utazas?.ido)||0,oda:Number(n.utazas?.oda)||0,vissza:Number(n.utazas?.vissza)||0}; };
+  const utIdoNev = (n,nev) => tagI(n,nev)?.ido||0;
+  const utReszek = (n,nev) => { const t=tagI(n,nev); if(!t) return {oda:0,vissza:0}; const f=t.oda>0&&t.vissza>0?t.oda/(t.oda+t.vissza):0.5; return {oda:t.ido*f, vissza:t.ido*(1-f)}; };
   const utNapOda={}, utNapVissza={};
   naplo.forEach(n=>{ if(!n.datum)return; [...new Set((n.brigad||[]).map(w=>(w.nev||"").trim()).filter(Boolean))].forEach(nev=>{ const u=utReszek(n,nev), k=nev+"|"+n.datum; utNapOda[k]=(utNapOda[k]||0)+u.oda; utNapVissza[k]=(utNapVissza[k]||0)+u.vissza; }); });
   const szPerc = w => Number(w.szunetPerc ?? (B.szunetBe ? B.szunetPerc : 0)) || 0;
@@ -1043,7 +1046,7 @@ function beosztas(o){
 }
 // Az alapórát kapja mindenki, akinél még nem írták át kézzel (az előző alapórán áll)
 // Tagonként: aki másik településről induló autóban ült, annak a saját menetideje szerinti érkezéstől számít a munkaidő
-function tagAlapOra(o,b,nev){ const u=tagUt(o,nev); if(!u||u.alap) return b.ora; const erk=hmPerc(b.ind)+u.oda; return Math.max(0.25, Math.round((hmPerc(b.vege)-erk)/15)/4); }
+function tagAlapOra(o,b,nev){ const a=tagAutoja(o,nev); if(!a || (!a.indulIdo && helyAlap(autoHely(a)))) return b.ora; const erk=autoErk(o,a,b); return Math.max(0.25, Math.round((hmPerc(b.vege)-erk)/15)/4); }
 function beosztasAlkalmaz(o){
   const b=beosztas(o), regi=o._defs||{};
   Object.keys(o.tagok).forEach(n=>{ const uj=tagAlapOra(o,b,n), r=regi[n]??o._def; if(r==null || o.tagok[n]===r) o.tagok[n]=uj; regi[n]=uj; });
@@ -1068,9 +1071,9 @@ function beosztasKartya(f, b){
       :!b.van?`<div class="hint warn">${ic("alert")}<div>Ennél a projektnél még nincs menetidő, ezért az indulástól számolom a munkaidőt.</div></div>`
       :`<div class="sub" style="font-size:13px;line-height:1.6">Érkezés kb. <b>${b.erk}</b> (${percTxt(b.oda)} út) · munkaidő <b>${b.erk}–${esc(b.vege)} = ${ora(b.ora)}</b> · hazaérkezés kb. ${b.haza}${c.tuloraAlap==="utazassal"?(()=>{ const jel=(hmPerc(b.haza)-hmPerc(b.ind))/60, R=Number(c.rendesOra)||8, F=Number(c.szunetFelett)||6, sz=c.szunetBe&&(c.szunetAlap==="osszes"?jel:b.ora)>F?(Number(c.szunetPerc)||0)/60:0, tot=jel-sz; return `<br/>Munkaidő utazással: <b>${esc(b.ind)}–${b.haza}</b>${sz?` − ${Math.round(sz*60)} perc ebéd`:""} = <b>${ora(Math.round(tot*4)/4)}</b>${tot>R+0.01?`, ebből ${ora(Math.round((tot-R)*4)/4)} túlóra`:", túlóra nincs"}`; })():""}</div>`}
     ${c.szunetBe&&b.ora>(Number(c.szunetFelett)||6)?`<div class="sub" style="font-size:12.5px;margin-top:4px">Ebből ${c.szunetPerc} perc ebédszünet levonódik.</div>`:""}
-    ${(()=>{ if(!f.projekt) return ""; const L=Object.keys(f.tagok||{}).map(n=>({n,u:tagUt(f,n)})).filter(x=>x.u&&!x.u.alap); if(!L.length) return "";
-      const g={}; L.forEach(x=>{ const a=(f.autok||[]).find(y=>y.sofor===x.n||(y.utasok||[]).includes(x.n)), h=autoHely(a); (g[h]=g[h]||{u:x.u,nevek:[]}).nevek.push(x.n); });
-      return Object.entries(g).map(([h,v])=>`<div class="sub" style="font-size:12.5px;margin-top:6px">${ic("pin","sm")} Indulás innen: <b>${esc(h)}</b> (${esc(v.nevek.join(", "))}) – érkezés kb. <b>${percHm(hmPerc(b.ind)+v.u.oda)}</b> (${percTxt(v.u.oda)} út), hazaérkezés kb. ${percHm(hmPerc(b.vege)+v.u.vissza)}.</div>`).join(""); })()}
+    ${(()=>{ if(!f.projekt) return ""; const L=(f.autok||[]).filter(a=>(a.sofor||(a.utasok||[]).length) && (a.indulIdo || !helyAlap(autoHely(a)))); if(!L.length) return "";
+      return L.map(a=>{ const erk=autoErk(f,a,b), nevek=[a.sofor,...(a.utasok||[])].filter(Boolean);
+        return `<div class="sub" style="font-size:12.5px;margin-top:6px">${ic("car","sm")} <b>${esc(autoNev(autoById(a.auto)))}</b> (${esc(nevek.join(", "))}): indulás ${esc(a.indulIdo||b.ind)} – ${esc(autoHely(a))}, érkezés kb. <b>${percHm(erk)}</b> · munkaidő ${percHm(erk)}–${esc(b.vege)}.</div>`; }).join(""); })()}
     <div class="sub" style="font-size:12.5px;margin-top:6px">Ha valaki korábban ment el, a nevénél állítsd át az óráit.</div>
     ${(f.idoInd&&f.idoInd!==c.reggel)||(f.idoVege&&f.idoVege!==c.delutan)?`<button class="btn g sm" style="margin-top:8px" onclick="S.form.idoInd='';S.form.idoVege='';render()">Vissza az alapra (${esc(c.reggel)} – ${esc(c.delutan)})</button>`:""}
   </div>`;
@@ -1101,10 +1104,14 @@ const autoHely = a => (a?.honnan||"").trim() || (a?.sofor ? tagHely(a.sofor) : (
 function prjHelyUt(p, hely){ if(!p) return null;
   if(helyAlap(hely)) return prjVanIdo(p) ? {oda:prjOda(p), vissza:prjVissza(p), km:prjKm(p), alap:true} : null;
   const u=(p.utHelyek||{})[helyKulcs(hely)]; return u && (Number(u.oda)||Number(u.vissza)) ? {oda:Number(u.oda)||0, vissza:Number(u.vissza)||0, km:Number(u.km)||0, forras:u.forras||"", kezi:!!u.kezi} : null; }
-// Egy tag menetideje (perc) a bejegyzésben: annak az autónak a helyéről, amelyikben ült; különben az általános helyről
-function tagUt(o, nev){ const prj=prjByNev(o.projekt), a=(o.autok||[]).find(x=>x.sofor===nev||(x.utasok||[]).includes(nev));
-  if(a && !helyAlap(autoHely(a))){ const u=prjHelyUt(prj, autoHely(a)); if(u) return u; }
-  return prjVanIdo(prj) ? {oda:prjOda(prj), vissza:prjVissza(prj), km:prjKm(prj), alap:true} : null; }
+// Egy tag utazási ideje (perc): a SAJÁT indulási helyétől (ahol beszállt) a projektig, a térkép szerint; ha az nincs meg, az általános helyről.
+// A munkaidő viszont az autó érkezésétől indul: az autó indulási ideje (a sofőr állítja) + a sofőr helyéről mért menetidő.
+function tagUt(o, nev){ const prj=prjByNev(o.projekt), h=tagHely(nev);
+  if(!helyAlap(h)){ const u=prjHelyUt(prj, h); if(u) return {...u, hely:h}; }
+  return prjVanIdo(prj) ? {oda:prjOda(prj), vissza:prjVissza(prj), km:prjKm(prj), alap:true, hely:alapHely()} : null; }
+const tagAutoja = (o,nev) => (o.autok||[]).find(x=>x.sofor===nev||(x.utasok||[]).includes(nev));
+// Az autó érkezése (perc): indulás (a.indulIdo vagy a napi alap) + menetidő az autó indulási helyéről
+function autoErk(o,a,b){ const prj=prjByNev(o.projekt), u=prjHelyUt(prj, autoHely(a)); return hmPerc(a.indulIdo||b.ind) + (u?u.oda:0); }
 const ovTxt = p => prjKezi(p) ? `${percTxt(prjOda(p))} irányonként (kézi)` : `oda ${percTxt(prjOda(p))}, vissza ${percTxt(prjVissza(p))}`;
 const percTxt = m => { m=Math.round(Number(m)||0); return m>=60 ? `${Math.floor(m/60)} óra ${m%60} perc` : `${m} perc`; };
 const kerTxt = () => { const k=Number(oraCfg().kerekites)||1; return k<=1?"percre pontosan":k===15?"negyedórára kerekítve":k===30?"félórára kerekítve":`${k} percre kerekítve`; };
@@ -1156,22 +1163,27 @@ function utazasKartya(p){
   else h+=`<div class="sub" style="font-size:12.5px">Válaszd ki a céges autót, vagy ha valaki a saját autójával ment, a „Saját autóval” gombot. Ha senkinek nem jár utazási díj, hagyd üresen.</div>`;
   return h;
 }
-// Az autó indulási helye a rögzítésnél: a sofőrétől (vagy az első utasétól); ha a csapatban több hely is van, átállítható
+// Az autó a rögzítésnél: honnan és mikor indult (a sofőr állítja), és a benne ülők indulási helyeinek menetideje.
+// Hiányzó menetidőt a térképről magától lekér (ha van kulcs), különben ott helyben kézzel beírható; a projektnél megmarad.
 function utHelySor(p,o,a,ci,prj){
-  const hely=autoHely(a), helyek=uniq([alapHely(),...[a.sofor,...(a.utasok||[])].filter(Boolean).map(tagHely)]);
-  if(helyek.length<2 && helyAlap(hely)) return "";
-  let h=`<div class="sub" style="font-size:12.5px;margin:-2px 0 8px">${ic("pin","sm")} Indulás: <b>${esc(hely)}</b>`;
-  if(prj && !helyAlap(hely)){ const u=prjHelyUt(prj,hely), pk=prj.id+"|"+helyKulcs(hely), pr=S._utProba?.[pk], c=oraCfg(), vanTerkep=(c.terkep==="ors"&&c.orsKey)||(c.terkep==="google"&&c.googleKey);
-    if(u) h+=` · ${percTxt(u.oda)} oda, ${percTxt(u.vissza)} vissza → elszámolva <b>${ora(utIdoOV(u.oda,u.vissza,c.kerekites))}</b>${u.kezi?" (kézzel megadva)":""}`;
-    else if(pr?.busy) h+=` · menetidő lekérése…`;
-    else { if(vanTerkep && !pr) setTimeout(()=>utHelyLeker(prj.nev,hely),0);
-      h+=`</div><div class="hint warn" style="margin:0 0 10px">${ic("alert")}<div>${pr?.hiba?`A térkép nem adott menetidőt (${esc(pr.hiba)}). `:""}Add meg a menetidőt <b>${esc(hely)}</b> ⇄ ${esc(prj.nev)} között (egyszer kell, utána a projektnél megmarad):
-        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><input id="uho${ci}" class="inp num" inputmode="numeric" placeholder="oda, perc" style="width:96px;padding:6px 8px"/><input id="uhv${ci}" class="inp num" inputmode="numeric" placeholder="vissza, perc" style="width:104px;padding:6px 8px"/><input id="uhk${ci}" class="inp num" inputmode="decimal" placeholder="km (egy irány)" style="width:120px;padding:6px 8px"/>
-        <button class="btn s sm" onclick="utHelyKezi('${esc(prj.nev).replace(/'/g,"\\'")}','${esc(hely).replace(/'/g,"\\'")}','uho${ci}','uhv${ci}','uhk${ci}')">${ic("check","sm")} Mentés</button>${vanTerkep?`<button class="btn g sm" onclick="S._utProba['${pk}']=null;utHelyLeker('${esc(prj.nev).replace(/'/g,"\\'")}','${esc(hely).replace(/'/g,"\\'")}')">Újra a térképről</button>`:""}</div></div>`;
-      return h+`</div>`+helyValaszto(p,ci,a,helyek); }
+  const tagok=[a.sofor,...(a.utasok||[])].filter(Boolean), hely=autoHely(a), helyek=uniq([alapHely(),...tagok.map(tagHely)]);
+  const b=beosztas(o), ind=a.indulIdo||b.ind;
+  let h=`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin:-2px 0 8px;flex-wrap:wrap"><div class="sub" style="font-size:12.5px">${ic("pin","sm")} Indulás: <b>${esc(hely)}</b>${a.indulIdo?"":" · a napi alapidőben"}</div>
+    <div style="width:170px">${idoValaszto(ind,`(d=>utIndul('${p}',${ci},d))`)}</div></div>`;
+  if(prj){ const c=oraCfg(), vanTerkep=(c.terkep==="ors"&&c.orsKey)||(c.terkep==="google"&&c.googleKey);
+    uniq([hely,...tagok.map(tagHely)]).filter(x=>!helyAlap(x)).forEach((hx,hi)=>{ const u=prjHelyUt(prj,hx), pk=prj.id+"|"+helyKulcs(hx), pr=S._utProba?.[pk], id=`${ci}_${hi}`, ki=tagok.filter(n=>helyKulcs(tagHely(n))===helyKulcs(hx));
+      const q=x=>esc(x).replace(/'/g,"\\'");
+      if(u) h+=`<div class="sub" style="font-size:12.5px;margin:-2px 0 8px">${esc(hx)}${ki.length?` (${esc(ki.join(", "))})`:""} ⇄ projekt: ${percTxt(u.oda)} oda, ${percTxt(u.vissza)} vissza → utazás <b>${ora(utIdoOV(u.oda,u.vissza,c.kerekites))}</b>${u.kezi?" (kézzel megadva)":""}</div>`;
+      else if(pr?.busy) h+=`<div class="sub" style="font-size:12.5px;margin:-2px 0 8px">${esc(hx)}: menetidő lekérése…</div>`;
+      else { if(vanTerkep && !pr) setTimeout(()=>utHelyLeker(prj.nev,hx),0);
+        h+=`<div class="hint warn" style="margin:0 0 10px">${ic("alert")}<div>${pr?.hiba?`A térkép nem adott menetidőt (${esc(pr.hiba)}). `:""}Add meg a menetidőt <b>${esc(hx)}</b> ⇄ ${esc(prj.nev)} között (egyszer kell, utána a projektnél megmarad):
+          <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><input id="uho${id}" class="inp num" inputmode="numeric" placeholder="oda, perc" style="width:96px;padding:6px 8px"/><input id="uhv${id}" class="inp num" inputmode="numeric" placeholder="vissza, perc" style="width:104px;padding:6px 8px"/><input id="uhk${id}" class="inp num" inputmode="decimal" placeholder="km (egy irány)" style="width:120px;padding:6px 8px"/>
+          <button class="btn s sm" onclick="utHelyKezi('${q(prj.nev)}','${q(hx)}','uho${id}','uhv${id}','uhk${id}')">${ic("check","sm")} Mentés</button>${vanTerkep?`<button class="btn g sm" onclick="S._utProba['${pk}']=null;utHelyLeker('${q(prj.nev)}','${q(hx)}')">Újra a térképről</button>`:""}</div></div></div>`; }
+    });
   }
-  return h+`</div>`+helyValaszto(p,ci,a,helyek);
+  return h+helyValaszto(p,ci,a,helyek);
 }
+window.utIndul = (p,ci,d) => { const o=crewObj(p), a=o.autok[ci]; if(!a) return; const b=beosztas(o); a.indulIdo=idoLep(a.indulIdo||b.ind,d); render(); };
 function helyValaszto(p,ci,a,helyek){ if(helyek.length<2) return "";
   return `<div class="row" style="flex-wrap:wrap;gap:6px;margin:-2px 0 10px">${helyek.map((x,i)=>`<button class="chip ${helyKulcs(autoHely(a))===helyKulcs(x)?"on":""}" onclick="utHonnan('${p}',${ci},${i})">${esc(x)}</button>`).join("")}</div>`; }
 window.utHonnan = (p,ci,i) => { const o=crewObj(p), a=o.autok[ci]; if(!a) return; const helyek=uniq([alapHely(),...[a.sofor,...(a.utasok||[])].filter(Boolean).map(tagHely)]); a.honnan=helyek[i]||""; render(); };
@@ -1235,8 +1247,12 @@ function utazasDoc(o){
     autok:val.map(a=>{ const x={auto:a.auto, nev:autoNev(autoById(a.auto)), sofor:a.sofor||"", utasok:[...(a.utasok||[])]};
       if(a.soforMashol) x.soforMashol=true;
       // másik településről induló autó: saját menetidő (ha ismert); az általános helyről indulók a bejegyzés közös idejét kapják
-      const hely=autoHely(a), hu=!helyAlap(hely)?prjHelyUt(prj,hely):null;
-      if(!helyAlap(hely)){ x.honnan=hely; if(hu){ x.oda=hu.oda; x.vissza=hu.vissza; x.ido=utIdoOV(hu.oda,hu.vissza,oraCfg().kerekites); x.km1=hu.km; } }
+      const hely=autoHely(a), hu=!helyAlap(hely)?prjHelyUt(prj,hely):null, kr=oraCfg().kerekites;
+      if(!helyAlap(hely)){ x.honnan=hely; if(hu) x.km1=hu.km; }
+      if(a.indulIdo) x.indulIdo=a.indulIdo;
+      // mindenki a saját beszállási helyétől kapja az utazási időt (térkép szerint); az általános helyről indulók a bejegyzés közös idejét
+      const ti={}; [a.sofor,...(a.utasok||[])].filter(Boolean).forEach(n=>{ const h=tagHely(n); if(helyAlap(h)) return; const u=prjHelyUt(prj,h); if(u) ti[n]={hely:h,oda:u.oda,vissza:u.vissza,ido:utIdoOV(u.oda,u.vissza,kr)}; });
+      if(Object.keys(ti).length) x.tagIdo=ti;
       if(vanSajat(a.auto) && a.sofor && !a.soforMashol){ const k=sajatKm(a.sofor,prj,o.datum,a.sajatAuto,hu?.km); delete k.alap; delete k.arForras; Object.assign(x,k,{soforDij:oraCfg().sajatSoforDij!==false}); if(k.sajatAutoNev) x.nev=`Saját autó: ${k.sajatAutoNev}`; }
       return x; })};
 }
@@ -1246,7 +1262,7 @@ function utazasHiba(o){
   const nincs=(o.autok||[]).filter(a=>!a.sofor && !a.soforMashol && (a.utasok||[]).length);
   return nincs.length ? `Add meg, ki vezette: ${nincs.map(a=>autoNev(autoById(a.auto))).join(", ")}` : "";
 }
-const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.auto))}${a.honnan?` (${a.honnan}${a.ido!=null?`, ${ora(a.ido)}`:""})`:""}: ${a.soforMashol?(a.sofor?`${a.sofor} vezetett (másik projekten dolgozott)`:"másik projekten dolgozó vezette"):a.sofor?`${a.sofor} vezetett`:"sofőr nincs megadva"}${a.utasok?.length?`, utas: ${a.utasok.join(", ")}`:""}`).join(" · ");
+const utazasSzoveg = u => (u?.autok||[]).map(a=>`${a.nev||autoNev(autoById(a.auto))}${a.honnan||a.indulIdo?` (${[a.honnan,a.indulIdo].filter(Boolean).join(", ")})`:""}${a.tagIdo?` [${Object.entries(a.tagIdo).map(([n,t])=>`${n}: ${t.hely}, ${ora(t.ido)}`).join("; ")}]`:""}: ${a.soforMashol?(a.sofor?`${a.sofor} vezetett (másik projekten dolgozott)`:"másik projekten dolgozó vezette"):a.sofor?`${a.sofor} vezetett`:"sofőr nincs megadva"}${a.utasok?.length?`, utas: ${a.utasok.join(", ")}`:""}`).join(" · ");
 
 // ── Menetidő lekérése a projekt címéhez ──
 // Google: Routes API "Compute Routes" (Essentials, forgalom nélkül), a cím szövegesen is megadható.
@@ -1545,7 +1561,7 @@ window.legutobbiCsapat = () => {
   const f=S.form, e=S.naplo.find(n=>n.projekt===f.projekt && n.datum<=f.datum && n.datum!==f.datum) || S.naplo.find(n=>n.projekt===f.projekt);
   if(!e){ toast("Ezen a projekten még nincs korábbi bejegyzés",false); return; }
   f.tagok={}; (e.brigad||[]).forEach(w=>{ const m=munkas(w.nev); if(!m||m.aktiv!==false) f.tagok[(w.nev||"").trim()]=wOra(w); });
-  f.autok=(e.utazas?.autok||[]).filter(a=>autoById(a.auto)&&autoById(a.auto).aktiv!==false).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||"",honnan:a.honnan||""}));
+  f.autok=(e.utazas?.autok||[]).filter(a=>autoById(a.auto)&&autoById(a.auto).aktiv!==false).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||"",honnan:a.honnan||"",indulIdo:a.indulIdo||""}));
   toast(`Betöltve: ${fmtShort(e.datum)} csapata${f.autok.length?" és autója":""}`);
 };
 
@@ -1691,7 +1707,7 @@ window.javit = id => {
   const n=S.naplo.find(x=>x.id===id); if(!n)return;
   const tagok={}; (n.brigad||[]).forEach(w=>{ if(w.nev) tagok[(w.nev||"").trim()]=wOra(w); });
   S.edit={id, datum:n.datum, projekt:n.projekt, tagok, megj:n.megjegyzes||"", utIdo:n.utazas?Number(n.utazas.ido)||0:null,
-    autok:(n.utazas?.autok||[]).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||"",honnan:a.honnan||""}))}; S.crewQ.edit="";
+    autok:(n.utazas?.autok||[]).map(a=>({auto:a.auto,sofor:a.sofor||"",utasok:[...(a.utasok||[])],soforMashol:!!a.soforMashol,sajatAuto:a.sajatAuto||"",honnan:a.honnan||"",indulIdo:a.indulIdo||""}))}; S.crewQ.edit="";
   openModal("javit");
 };
 window.javitMent = async (megerositve) => { try { await javitMentBelso(megerositve); } catch(e){ console.error(e); toast("Nem sikerült menteni: "+(e?.message||e),false); } };
@@ -2357,10 +2373,18 @@ function berKatFelismer(brutto, ora, evek){
     for(const [kat,alap] of [["minber",k.minber],["garber",k.garber]]){ const v=Math.round(alap*ora/8); if(Math.abs(brutto-v)<=Math.max(100,v*0.005)) return {berKat:kat,ev}; } }
   return {berKat:"egyeni"};
 }
+// FEOR-08 főcsoportok. A garantált bérminimum a legalább középfokú végzettséget vagy szakképzettséget igénylő munkakörben jár
+// (Mt. 153. §, minimálbér-rendelet); a KSH-besorolás szerint az 1–8. főcsoport ilyen, a 9. („szakképzettséget nem igénylő
+// foglalkozások”) nem. Ha a dolgozónak nincs meg a szükséges képzettsége, vagy a könyvelő mást állapít meg, a szerződés szerinti
+// havi bruttó beírásával felülírható – a beírt összeg mindig előnyt élvez.
+const FEOR_FOCSOPORT={0:"Fegyveres szervek foglalkozásai",1:"Gazdasági, igazgatási, érdek-képviseleti vezetők",2:"Felsőfokú képzettség önálló alkalmazását igénylő foglalkozások",3:"Egyéb felsőfokú vagy középfokú képzettséget igénylő foglalkozások",4:"Irodai és ügyviteli foglalkozások",5:"Kereskedelmi és szolgáltatási foglalkozások",6:"Mezőgazdasági és erdőgazdálkodási foglalkozások",7:"Ipari és építőipari foglalkozások",8:"Gépkezelők, összeszerelők, járművezetők",9:"Szakképzettséget nem igénylő (egyszerű) foglalkozások"};
+const FEOR_NEV={"7511":"Kőműves","9310":"Egyszerű építőipari foglalkozású"};
+const feorBerKat = f => /^\d{4}$/.test(String(f||"")) ? (String(f)[0]==="9" ? "minber" : "garber") : null;
 function szerzLevezet(c, kezd, belepo){
   const ev=+today().slice(0,4), evek=uniq([ev, kezd?+kezd.slice(0,4):ev, ev-1, ev-2].map(String));
   const f=berKatFelismer(c.szerzBrutto,c.munkaido,evek), out={};
-  if(f){ out.berKat=f.berKat; out.egyeniBrutto=f.berKat==="egyeni"?Number(c.szerzBrutto):0; out._ev=f.ev||""; }
+  if(f){ out.berKat=f.berKat; out.egyeniBrutto=f.berKat==="egyeni"?Number(c.szerzBrutto):0; out._ev=f.ev||""; out._feorBol=false; }
+  else if(feorBerKat(c.feor)){ out.berKat=feorBerKat(c.feor); out.egyeniBrutto=0; out._ev=""; out._feorBol=true; } // nincs beírt bruttó: a FEOR dönt
   const feor=String(c.feor||"").trim();
   if(belepo){ out.szochoKedv="belepo"; out.kedvKezd=kezd||c.kedvKezd||""; }
   else if(/^\d{4}$/.test(feor)){ out.szochoKedv = feor[0]==="9" ? "szakk" : "nincs"; out.kedvKezd=""; }
@@ -2416,10 +2440,13 @@ function szerzodesUrlap(e){
   const ora=(path,c)=>`<select class="inp" onchange="${path}.munkaido=+this.value;render()">${[8,7,6,5,4,3,2,1].map(o=>`<option value="${o}" ${Number(c.munkaido||8)===o?"selected":""}>${o} óra</option>`).join("")}</select>`;
   const mezo=(path,c)=>`<div class="r2">
       <div class="fld"><label class="lbl">Munkakör FEOR-száma</label><input class="inp" inputmode="numeric" maxlength="4" value="${esc(c.feor||"")}" placeholder="pl. 7511 vagy 9310" oninput="${path}.feor=this.value.replace(/\\D/g,'');" onchange="render()"/></div>
-      <div class="fld"><label class="lbl">Havi bruttó alapbér, Ft</label><input class="inp" type="number" inputmode="numeric" step="100" value="${esc(c.szerzBrutto||"")}" placeholder="a szerződés szerint" oninput="${path}.szerzBrutto=this.value" onchange="render()"/></div></div>
+      <div class="fld"><label class="lbl">Havi bruttó alapbér, Ft <span class="muted">– ha a könyvelő mást állapít meg</span></label><input class="inp" type="number" inputmode="numeric" step="100" value="${esc(c.szerzBrutto||"")}" placeholder="üresen: a FEOR szerint" oninput="${path}.szerzBrutto=this.value" onchange="render()"/></div></div>
     <div class="r2"><div class="fld"><label class="lbl">Napi munkaidő</label>${ora(path,c)}</div>${path==="S.mEdit"?`<div class="fld"><label class="lbl">Munkaviszony kezdete</label><input class="inp" type="date" value="${esc(e.mvKezd||"")}" onchange="S.mEdit.mvKezd=this.value;render()"/></div>`:"<div></div>"}</div>`;
   const leir=c=>{ const kat=c.berKat, v=Math.round((kat==="garber"?k.garber:k.minber)*(Number(c.munkaido)||8)/8);
-    const nev=kat==="egyeni"?`Egyéni bér: ${ft(c.egyeniBrutto)}/hó`:`${kat==="garber"?"Garantált bérminimum":"Minimálbér"}, ${c.munkaido} óra – ${ev}-ben ${ft(v)}/hó`;
+    const fo=/^\d{4}$/.test(String(c.feor||""))?String(c.feor)[0]:null;
+    const nev=(kat==="egyeni"?`Egyéni bér: ${ft(c.egyeniBrutto)}/hó`:`${kat==="garber"?"Garantált bérminimum":"Minimálbér"}, ${c.munkaido||8} óra – ${ev}-ben ${ft(v)}/hó`)
+      +(fo!=null?`<br/><span class="muted">FEOR ${esc(c.feor)}${FEOR_NEV[c.feor]?` (${FEOR_NEV[c.feor]})`:""}: ${FEOR_FOCSOPORT[fo]} → ${fo==="9"?"minimálbér":"garantált bérminimum"}${c._feorBol?" – a FEOR alapján beállítva":kat!==feorBerKat(c.feor)?" – a beírt bruttó felülírja":""}</span>`:"")
+      +(c._feorBol&&fo!=="9"?`<br/><span class="muted">Ha a dolgozónak nincs meg a munkakörhöz előírt végzettsége, vagy a könyvelő mást állapít meg, írd be a havi bruttót – az lesz érvényes.</span>`:"");
     const regi=c._ev&&c._ev!==ev?` <span class="muted">(a szerződés a ${c._ev}-es összeget írja; az app mindig az aktuális évvel számol)</span>`:"";
     const feor=String(c.feor||""), fh=!feor?`<span class="muted">FEOR nélkül a szocho-kedvezményt nem tudom eldönteni</span>`:!/^\d{4}$/.test(feor)?`<span style="color:var(--amb)">A FEOR-szám 4 számjegy</span>`:"";
     const kd={szakk:"50% (szakképzettséget nem igénylő munkakör, FEOR 9…)",belepo:"munkaerőpiacra lépő (1 év 100%, utána 6 hónap 50%)",nincs:"nincs"}[c.szochoKedv||"nincs"];
@@ -2721,6 +2748,7 @@ const PROBAK = [
   {nev:"Két autó két településről: a másik helyről induló autó utasa a saját menetidejét kapja (3 óra), a várpalotai 2 órát", f:()=>{ const r=szamol([{id:"a",datum:"2026-12-07",projekt:"A",utazas:{ido:2,oda:60,vissza:60,autok:[{auto:"c1",sofor:"S",utasok:["U"]},{auto:"c2",sofor:"P",utasok:["Q"],honnan:"Pápa",oda:90,vissza:90,ido:3}]},brigad:["S","U","P","Q"].map(n=>({nev:n,munkaorák:8,oraber:4000}))}],[],{},"2026-12",{utasDij:1000,soforDij:2000}); const g=n=>r.find(x=>x.nev===n); return g("U").utOra*1000+g("Q").utOra*100+g("Q").utDij/1000+g("P").utDij/10000; }, v:2000+300+3+0.6},
   {nev:"Két település, túlóra utazással: a pápai utasnál 1,5+6+1,5 = 9 óra → 1 óra utazási túlóra", f:()=>{ const r=szamol([{id:"a",datum:"2026-12-07",projekt:"A",utazas:{ido:2,oda:60,vissza:60,autok:[{auto:"c2",sofor:"P",utasok:["Q"],honnan:"Pápa",oda:90,vissza:90,ido:3}]},brigad:[{nev:"P",munkaorák:6,oraber:5000},{nev:"Q",munkaorák:6,oraber:5000}]}],[],{},"2026-12",{tuloraAlap:"utazassal",utasDij:1000,soforDij:2000}); return r.find(x=>x.nev==="Q").utTulora; }, v:1},
   {nev:"Előnézet: decemberi bejegyzés a 2027-es kulcsokkal – minimálbér 8 óra havi teher 140 535 (tényleges: 150 102)", f:()=>{ const n=[{id:"a",datum:"2026-12-07",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:4500}]}], m=[{nev:"X",jogviszony:"bejelentett",berKat:"minber",munkaido:8}], S2=rs=>Math.round(rs.reduce((a,x)=>a+x.jarulek,0)); return S2(szamol(n,m,{},"2026-12",{kulcsEv:"2027"}))*1e6+S2(szamol(n,m,{},"2026-12",{})); }, v:140535*1e6+150102},
+  {nev:"Beszállás más településen: mindenki a saját helyétől kapja az utazást (pápai utas 2,5 ó, várpalotai 1 ó ugyanabban az autóban)", f:()=>{ const r=szamol([{id:"a",datum:"2026-12-07",projekt:"A",utazas:{ido:1,oda:30,vissza:30,autok:[{auto:"c2",sofor:"P",utasok:["Q","V"],honnan:"Pápa",indulIdo:"06:00",tagIdo:{P:{hely:"Pápa",oda:75,vissza:80,ido:2.5},Q:{hely:"Pápa",oda:75,vissza:80,ido:2.5}}}]},brigad:["P","Q","V"].map(n=>({nev:n,munkaorák:7,oraber:4000}))}],[],{},"2026-12",{utasDij:1250,soforDij:2000}); const g=n=>r.find(x=>x.nev===n); return g("P").utDij+g("Q").utDij/1000+g("V").utDij/1e6; }, v:5000+3.125+0.00125},
   {nev:"Kapcsoló ki: nincs levonás, a cég fizeti a teljes 150 102-t", f:()=>{ const r=szamol([{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"X",munkaorák:8,oraber:4500}]}],[{nev:"X",jogviszony:"bejelentett",berKat:"minber",munkaido:8}],{},"2026-11"); return Math.round(r.reduce((a,x)=>a+x.jarulek+x.levonas*1000,0)); }, v:150102},
   {nev:"EV, TB a vállalkozóé: cég terhe + levonás = a teljes havi teher", f:()=>{ const n=[{id:"a",datum:"2026-10-05",projekt:"A",brigad:[{nev:"E",munkaorák:8,oraber:4500,tbDolgozo:true}]}], m=[{nev:"E",jogviszony:"ev",evAllas:"fo",kh:80,evMinAlap:"minber",evFix:20000}]; const S2=rs=>rs.reduce((x,y)=>x+y.jarulek+y.levonas,0); const a=szamol(n,m,{},"2026-11"), b=szamol([{...n[0],brigad:[{nev:"E",munkaorák:8,oraber:4500}]}],m,{},"2026-11"); return Math.round(S2(a))===Math.round(S2(b)) && a[0].levonas>0 ? 1 : 0; }, v:1},
   {nev:"Alapnorma: gázolaj 1501–2000 cm³ = 6,7 l/100 km (60/1992. Korm. r.)", f:()=>alapnorma("dizel",1900), v:6.7},
