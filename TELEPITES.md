@@ -111,6 +111,44 @@ Küldd ki a dolgozóknak a webcímet (Beállítások → Emlékeztető üzenet k
 
 ---
 
+## 11. Helymeghatározás – autókba épített GPS-nyomkövető
+
+Az app a napló kitöltésekor az autó nyomkövetője alapján magától beírja az indulást, az érkezést és a munka végét. Ha valaki ettől a tűrésnél (alapból 15 perc) jobban eltérő időt ír be, az admin jelzést kap. Csak a mérési időben veszi át az adatot (alapból hétfőtől szombatig 5:30 és 18:00 között). Autónként ki-be kapcsolható, a beépített eszköz a helyén maradhat.
+
+**Előtte:** a dolgozókat írásban tájékoztatni kell (adatkezelési tájékoztató, Mt. 11/A. §).
+
+### Az eszköz: Teltonika FTC920 (vagy az elődje, az FMC920)
+- Litván gyártó, Európában az egyik legelterjedtebb flottakövető márka. 4G-s, kicsi (79×43×12 mm), belső antennás, tartalék akkuval.
+- Bekötés: három vezeték (+12 V állandó, test, gyújtás). Műszerfal mögé rejthető, autóvillamossági szakember vagy gyakorlott szerelő 30–60 perc alatt beköti.
+- Kell bele egy micro-SIM adatkeret (IoT/M2M SIM, havi néhány 10 MB elég).
+- Van magáncélú/üzleti út kapcsolója (Private/Business mode). Ha az autót magáncélra is használják, ez eltakarja a helyadatot.
+- Kereskedelmi terjesztéshez: a Teltonikának partnerprogramja van, az eszköz saját szolgáltatásként továbbadható.
+
+### 11/a Traccar-szerver
+A nyomkövető a helyet egy szerverre küldi, onnan veszi át az app.
+1. Vagy a traccar.org fizetős tárhelye (eszközönként kis havidíj), vagy saját szerver (egy kis virtuális gép havi néhány euróért, több eszköznél és kereskedelmi szolgáltatásnál ez éri meg).
+2. Traccarban: Eszközök → Hozzáadás → azonosító = az eszköz **IMEI-száma** (a dobozon és a címkén).
+
+### 11/b Az eszköz beállítása
+1. Teltonika Configurator (ingyenes, Windows) → USB-n csatlakoztatod az eszközt.
+2. GPRS: a SIM APN-je; Szerver: a Traccar címe, port **5027**, protokoll TCP.
+3. Adatküldés: mozgás közben 60 másodpercenként, álló helyzetben 5 percenként.
+4. Gyújtás forrása: DIN1 (ha be van kötve a gyújtás), különben a tápfeszültség.
+
+### 11/c Az appban
+1. Autók → autó szerkesztése → „GPS-nyomkövető azonosítója”: az IMEI-szám → „Nyomkövetés bekapcsolva”.
+2. Beállítások → Helymeghatározás (GPS) → bekapcsolás, napok, időablak, tűrés.
+
+### 11/d GitHub-titkok (egyszer)
+A repó → Settings → Secrets and variables → Actions → New repository secret:
+- `TRACCAR_URL`: a szerver címe (pl. `https://...`);
+- `TRACCAR_TOKEN`: Traccar → Fiók → Token (vagy helyette `TRACCAR_USER` és `TRACCAR_PASS`).
+
+Próba: Actions → „Helyadatok – Traccar-szinkron” → Run workflow. Az app Beállítások → Helymeghatározás kártyáján megjelenik: „Traccar-szinkron: utoljára …”. Utána óránként magától fut. Csak a bekapcsolt autók eszközeit veszi át.
+
+### Később
+Ha más márkát vagy saját márkás eszközt választunk: ha Traccar-kompatibilis (GT06, Queclink stb.), semmi nem változik. Más szolgáltatónál egy új szinkron-modul kell a `push/helyszinkron.mjs` mintájára.
+
 ## Ellenőrzés
 
 Beállítások → Számítás ellenőrzése: 44 beépített próbaszámítás, mind egyezik, és a teljes napló önellenőrzése is fut.

@@ -1,0 +1,26 @@
+name: Helyadatok – Traccar-szinkron (Óra nyilvántartó)
+
+on:
+  schedule:
+    # Óránként (UTC 4–17 = budapesti idő szerint kb. 5–19 óra), hétfőtől szombatig. A szkript maga nézi a mérési napokat és időablakot.
+    - cron: "23 4-17 * * 1-6"
+  workflow_dispatch:
+
+jobs:
+  szinkron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --prefix push --no-audit --no-fund
+      - run: node push/helyszinkron.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TRACCAR_URL: ${{ secrets.TRACCAR_URL }}
+          TRACCAR_TOKEN: ${{ secrets.TRACCAR_TOKEN }}
+          TRACCAR_USER: ${{ secrets.TRACCAR_USER }}
+          TRACCAR_PASS: ${{ secrets.TRACCAR_PASS }}
+          ELOTAG: v3_

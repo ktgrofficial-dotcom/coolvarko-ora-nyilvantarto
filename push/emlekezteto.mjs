@@ -62,7 +62,8 @@ async function main() {
     const uj = jSnap.docs.filter(d => !d.data().ertesitve);
     if (uj.length) {
       const adminok = tokenek.filter(t => t.szerep === "admin");
-      const sor = d => { const j = d.data(); return `${j.nev} (${String(j.datum||"").slice(5).replace("-", ".")}., ${j.projekt}): ${String(j.ora).replace(".", ",")} óra, a csapat ${String(j.ref).replace(".", ",")} – ${j.perc} perc`; };
+      const sor = d => { const j = d.data(), nap = String(j.datum||"").slice(5).replace("-", ".");
+        return j.tipus === "gps" ? `${j.nev} (${nap}., ${j.projekt}) – eltér a GPS-től: ${j.szoveg}` : `${j.nev} (${nap}., ${j.projekt}): ${String(j.ora).replace(".", ",")} óra, a csapat ${String(j.ref).replace(".", ",")} – ${j.perc} perc`; };
       const body = (uj.length === 1 ? sor(uj[0]) : `${uj.length} új eltérés: ` + uj.map(sor).join(" · ")).slice(0, 300);
       let ok = 0; for (const t of adminok) if (await kuld(t.id, { title: "Eltérő munkaidő", body, tag: "elteres-" + MA, url: URL_APP }) === "ok") ok++;
       for (const d of uj) await d.ref.update({ ertesitve: true, ertesitveKor: new Date().toISOString(), ertesitettAdmin: ok }).catch(() => {});
