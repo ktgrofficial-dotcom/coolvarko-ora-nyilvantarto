@@ -335,7 +335,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.18.0";
+const VERZIO = "3.18.1";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -447,7 +447,7 @@ const ALAP_KULCSOK = {
   // 2027: minimálbér 347 000, garantált bérminimum 396 000 (VKF-megállapodás, 2026. nov.); TB 18,5% és szocho 13% változatlan;
   // új adójóváírás (Szja tv., 2026. évi törvény, kihirdetve 2026. nov. 30.): a minimálbérig a bér 6%-a, felette 6% × (2 × minimálbér − bér), 0 alá nem megy.
   // A családi kedvezmény összege és feltételei változatlanok (adókedvezményként, a jóváírás után érvényesítve).
-  "2027": {minber:347000, garber:396000, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000, jovairas:6, khAlt:50},
+  "2027": {minber:347000, garber:396000, szja:15, tb:18.5, szocho:13, szochoSzorzo:100, efo:1.5, csk1:20000, csk2:40000, csk3:66000, jovairas:6, khAlt:45},
 };
 // Órabéres beállítások alapértékei (Beállítások → Órabér, túlóra és utazási díj)
 // ── Saját autó km-térítése (kiküldetési rendelvény szerinti elszámolás, Szja tv. 3. sz. melléklet):
@@ -491,7 +491,8 @@ const wOra = w => w.munkaorák==null ? 8 : Number(w.munkaorák)||0;
 const kerek100 = x => Math.round(x/100)*100;
 function kulcs(ev, tabla){
   ev=String(ev); const t=tabla||{};
-  if(t[ev]) return {...ALAP_KULCSOK[ev], ...t[ev], ev};
+  // 2027: a korábban elfogadott 50%-os költséghányad nem lépett hatályba (2026. évi LXXX. tv.) – a régi mentett 50-et is 45-re javítjuk
+  if(t[ev]){ const r={...ALAP_KULCSOK[ev], ...t[ev], ev}; if(ev==="2027" && Number(r.khAlt)===50) r.khAlt=45; return r; }
   if(ALAP_KULCSOK[ev]) return {...ALAP_KULCSOK[ev], ev};
   const evek=[...new Set([...Object.keys(ALAP_KULCSOK),...Object.keys(t)])].filter(e=>e<=ev).sort();
   const e=evek[evek.length-1]||"2026";
@@ -577,7 +578,7 @@ function evHaviSzamol(model, ev, honapok, tabla){
   const k=kulcs(ev,tabla), out={};
   const F=Number(model.evFix)||0;
   if(model.evMod==="kezi"){ honapok.forEach(h=>{ const x=Number(model.evKezi)||0; out[h.ho]={kezi:true,R:h.Z,fix:F,tb:0,szocho:0,szja:0,egyeb:x,ossz:x+F}; }); return out; }
-  // A 45%-os beállítás az „általános” költséghányadot jelenti: 2026-ban 45%, 2027-től 50% (Szja tv., NAV-tájékoztató) – évenként a kulcstáblából.
+  // A 45%-os beállítás az „általános” költséghányadot jelenti: 2026-ban és 2027-ben is 45% (az 50%-ra emelés elmaradt, 2026. évi LXXX. tv.) – évenként a kulcstáblából.
   const khBe=Number(model.kh)||80, kh=(khBe===45||khBe===50 ? (Number(k.khAlt)||khBe) : khBe)/100, mentes=k.minber*6, fo=model.evAllas!=="mellek";
   const minAlap = fo ? (model.evMinAlap==="garber"?k.garber:k.minber) : 0;
   const szMin = fo ? minAlap*(k.szochoSzorzo??100)/100 : 0;
@@ -2890,7 +2891,7 @@ const PROBAK = [
   {nev:"2027 – SZJA-mentes (25 év alatti): nincs SZJA, nincs jóváírás", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8,szjaMentes:true,szjaOk:"egyeb"},"2027",{},"2027-01",1); return H.szja+H.jov; }, v:0},
   {nev:"2027 – garantált bérminimum, 1 gyermek: családi kedvezmény a jóváírás után (41 520 − 20 000)", f:()=>{ const H=bejelentettHavi({berKat:"garber",munkaido:8,gyerekek:1},"2027",{},"2027-01",1); return H.szja-H.kSzja; }, v:21520},
   {nev:"2026-ban nincs adójóváírás (minimálbér 8 óra = 150 102)", f:()=>{ const H=bejelentettHavi({berKat:"minber",munkaido:8},"2026",{},"2026-12",1); return H.jov*1e6+H.ossz; }, v:150102},
-  {nev:"2027 – EV általános költséghányad 50% (2026-ban 45%): 3 000 000 Ft bevételnél a jövedelem 1 500 000", f:()=>{ const a=evHaviSzamol({evAllas:"mellek",kh:45,evKiszamlaz:false},"2027",[{ho:"2027-01",Z:3000000}],{})["2027-01"], b=evHaviSzamol({evAllas:"mellek",kh:45,evKiszamlaz:false},"2026",[{ho:"2026-01",Z:3000000}],{})["2026-01"]; return a.kh*1000+b.kh; }, v:50045},
+  {nev:"2027 – EV általános költséghányad marad 45% (az 50%-ra emelés elmaradt)", f:()=>{ const a=evHaviSzamol({evAllas:"mellek",kh:45,evKiszamlaz:false},"2027",[{ho:"2027-01",Z:3000000}],{})["2027-01"], b=evHaviSzamol({evAllas:"mellek",kh:45,evKiszamlaz:false},"2026",[{ho:"2026-01",Z:3000000}],{})["2026-01"]; return a.kh*1000+b.kh; }, v:45045},
   {nev:"NAV üzemanyagár 2027. január: benzin 578, gázolaj 690 Ft/l", f:()=>NAV_UZEMAR["2027-01"].benzin*1000+NAV_UZEMAR["2027-01"].dizel, v:578690},
   {nev:"Két autó két településről: a másik helyről induló autó utasa a saját menetidejét kapja (3 óra), a várpalotai 2 órát", f:()=>{ const r=szamol([{id:"a",datum:"2026-12-07",projekt:"A",utazas:{ido:2,oda:60,vissza:60,autok:[{auto:"c1",sofor:"S",utasok:["U"]},{auto:"c2",sofor:"P",utasok:["Q"],honnan:"Pápa",oda:90,vissza:90,ido:3}]},brigad:["S","U","P","Q"].map(n=>({nev:n,munkaorák:8,oraber:4000}))}],[],{},"2026-12",{utasDij:1000,soforDij:2000}); const g=n=>r.find(x=>x.nev===n); return g("U").utOra*1000+g("Q").utOra*100+g("Q").utDij/1000+g("P").utDij/10000; }, v:2000+300+3+0.6},
   {nev:"Két település, túlóra utazással: a pápai utasnál 1,5+6+1,5 = 9 óra → 1 óra utazási túlóra", f:()=>{ const r=szamol([{id:"a",datum:"2026-12-07",projekt:"A",utazas:{ido:2,oda:60,vissza:60,autok:[{auto:"c2",sofor:"P",utasok:["Q"],honnan:"Pápa",oda:90,vissza:90,ido:3}]},brigad:[{nev:"P",munkaorák:6,oraber:5000},{nev:"Q",munkaorák:6,oraber:5000}]}],[],{},"2026-12",{tuloraAlap:"utazassal",utasDij:1000,soforDij:2000}); return r.find(x=>x.nev==="Q").utTulora; }, v:1},
