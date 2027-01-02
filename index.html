@@ -338,7 +338,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.18.3";
+const VERZIO = "3.19.0";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -3003,6 +3003,17 @@ window.jelenletiPDF = () => {
       <div class="ala"><div>munkavállaló</div><div>munkáltató</div></div></div>`; }).join("");
   pdfNyit(`Jelenléti ív – ${y}. ${HONAPOK[mo-1]}`, body);
 };
+// A bejegyzés szerinti időpontok egy dolgozónak: indulás, odaérés, munka vége, hazaérkezés ("" ha nem ismert).
+// Körútnál (egy napon több bejegyzés) indulás csak az első, hazaérkezés csak az utolsó bejegyzésnél.
+function napIdopontok(n, nev, elso=true, utolso=true){
+  const b=n?.beosztas||{}, u=n?.utazas||{}, a=(u.autok||[]).find(x=>x.sofor===nev||(x.utasok||[]).includes(nev)), ti=a?.tagIdo?.[nev];
+  const oda=ti?Number(ti.oda)||0:Number(u.oda)||0, vissza=ti?Number(ti.vissza)||0:Number(u.vissza)||0;
+  let tol=a?.erkIdo||""; if(!tol && a?.indulIdo && !ti && oda) tol=percHm(hmPerc(a.indulIdo)+oda); if(!tol) tol=b.erkezes||"";
+  const ig=a?.vegeIdo||b.vege||"";
+  let ind=""; if(a){ ind = ti&&tol ? percHm(hmPerc(tol)-oda) : (a.indulIdo || b.indulas || (tol&&oda?percHm(hmPerc(tol)-oda):"")); }
+  let haza=""; if(a && ig){ haza = (a.vegeIdo||ti) ? (vissza?percHm(hmPerc(ig)+vissza):"") : (b.haza || (vissza?percHm(hmPerc(ig)+vissza):"")); }
+  const f=h=>h?String(h).padStart(5,"0"):""; return {ind:elso?f(ind):"", tol:f(tol), ig:f(ig), haza:utolso?f(haza):""};
+}
 window.berPDF = () => {
   const p=per("ber"); if(!p.ho)return;
   const rows=koltsegek().filter(r=>inPer(r.datum,p)), nevek=uniq(rows.map(r=>r.nev)).sort((a,b)=>a.localeCompare(b,"hu"));
@@ -3024,8 +3035,8 @@ window.berPDF = () => {
         ${t.kmDij>0.5?`<tr><td>Saját autó km-térítése (adómentes): ${r.filter(x=>x.kmDij).length} nap</td><td class="r">${ft(t.kmDij)}</td></tr>`:""}
         <tr class="t"><td>Kifizetés összesen (kézhez)</td><td class="r">${ft(t.kezhez)}</td></tr></table>
       <h2>Projektenként</h2><table><tr><th>Projekt</th><th class="r">Nap</th><th class="r">Óra</th></tr>${byP.map(x=>`<tr><td>${esc(x.k)}</td><td class="r">${x.napok.size}</td><td class="r">${(Math.round(x.ora*100)/100).toLocaleString("hu-HU")}</td></tr>`).join("")}</table>
-      <h2>Napi részletezés</h2><table><tr><th>Dátum</th><th>Projekt</th>${t.szunet>1e-9?`<th class="r">Jelenlét</th><th class="r">Szünet</th>`:""}<th class="r">Munkaóra</th><th class="r">Túlóra</th><th>Utazás</th><th class="r">Kereset</th>${t.levonas>0.5?`<th class="r">Levonás</th>`:""}${t.kmDij>0.5?`<th class="r">Km-térítés</th>`:""}<th class="r">Kézhez</th></tr>${r.map(x=>`<tr><td>${fmtDay(x.datum)}</td><td>${esc(x.projekt)}</td>${t.szunet>1e-9?`<td class="r">${String(x.jelen).replace(".",",")}</td><td class="r">${x.szunet>1e-9?(Math.round(x.szunet*100)/100).toLocaleString("hu-HU"):""}</td>`:""}<td class="r">${(Math.round(x.ora*100)/100).toLocaleString("hu-HU")}</td><td class="r">${x.tulora?(Math.round(x.tulora*100)/100).toLocaleString("hu-HU"):""}</td><td>${x.utSzerep?`${x.utSzerep==="sofor"?"sofőr":"utas"}, ${(Math.round(x.utOra*100)/100).toLocaleString("hu-HU")} óra${x.korut?" (körút)":""}${x.utTulora>1e-9?` (ebből túlóra ${(Math.round(x.utTulora*100)/100).toLocaleString("hu-HU")})`:""}`:""}</td><td class="r">${ft(x.zseb+x.potlek)}</td>${t.levonas>0.5?`<td class="r">${x.levonas>0.5?"−"+ft(x.levonas):""}</td>`:""}${t.kmDij>0.5?`<td class="r">${x.kmDij?ft(x.kmDij):""}</td>`:""}<td class="r"><b>${ft(x.kezhez)}</b></td></tr>`).join("")}
-        <tr><td colspan="2"><b>Összesen</b></td>${t.szunet>1e-9?`<td></td><td></td>`:""}<td class="r"><b>${(Math.round(t.ora*100)/100).toLocaleString("hu-HU")}</b></td><td></td><td></td><td class="r"><b>${ft(t.zseb+t.potlek)}</b></td>${t.levonas>0.5?`<td class="r"><b>−${ft(t.levonas)}</b></td>`:""}${t.kmDij>0.5?`<td class="r"><b>${ft(t.kmDij)}</b></td>`:""}<td class="r"><b>${ft(t.kezhez)}</b></td></tr></table>
+      <h2>Napi részletezés</h2><table><tr><th>Dátum</th><th>Projekt</th><th>Indulás</th><th>Odaérés – munka vége</th><th>Hazaérkezés</th>${t.szunet>1e-9?`<th class="r">Jelenlét</th><th class="r">Szünet</th>`:""}<th class="r">Munkaóra</th><th class="r">Túlóra</th><th>Utazás</th><th class="r">Kereset</th>${t.levonas>0.5?`<th class="r">Levonás</th>`:""}${t.kmDij>0.5?`<th class="r">Km-térítés</th>`:""}<th class="r">Kézhez</th></tr>${r.map((x,i)=>{ const nap=r.filter(y=>y.datum===x.datum), n=S.naplo.find(z=>z.id===x.id), ip=napIdopontok(n,nev,nap[0]===x,nap[nap.length-1]===x); return `<tr><td>${fmtDay(x.datum)}</td><td>${esc(x.projekt)}</td><td>${ip.ind||""}</td><td>${ip.tol&&ip.ig?`${ip.tol}–${ip.ig}`:""}</td><td>${ip.haza||""}</td>${t.szunet>1e-9?`<td class="r">${String(x.jelen).replace(".",",")}</td><td class="r">${x.szunet>1e-9?(Math.round(x.szunet*100)/100).toLocaleString("hu-HU"):""}</td>`:""}<td class="r">${(Math.round(x.ora*100)/100).toLocaleString("hu-HU")}</td><td class="r">${x.tulora?(Math.round(x.tulora*100)/100).toLocaleString("hu-HU"):""}</td><td>${x.utSzerep?`${x.utSzerep==="sofor"?"sofőr":"utas"}, ${(Math.round(x.utOra*100)/100).toLocaleString("hu-HU")} óra${x.korut?" (körút)":""}${x.utTulora>1e-9?` (ebből túlóra ${(Math.round(x.utTulora*100)/100).toLocaleString("hu-HU")})`:""}`:""}</td><td class="r">${ft(x.zseb+x.potlek)}</td>${t.levonas>0.5?`<td class="r">${x.levonas>0.5?"−"+ft(x.levonas):""}</td>`:""}${t.kmDij>0.5?`<td class="r">${x.kmDij?ft(x.kmDij):""}</td>`:""}<td class="r"><b>${ft(x.kezhez)}</b></td></tr>`; }).join("")}
+        <tr><td colspan="5"><b>Összesen</b></td>${t.szunet>1e-9?`<td></td><td></td>`:""}<td class="r"><b>${(Math.round(t.ora*100)/100).toLocaleString("hu-HU")}</b></td><td></td><td></td><td class="r"><b>${ft(t.zseb+t.potlek)}</b></td>${t.levonas>0.5?`<td class="r"><b>−${ft(t.levonas)}</b></td>`:""}${t.kmDij>0.5?`<td class="r"><b>${ft(t.kmDij)}</b></td>`:""}<td class="r"><b>${ft(t.kezhez)}</b></td></tr></table>
       <div class="ala"><div>Munkáltató<br/>Cool Var-Ko Kft.</div><div>Munkavállaló<br/>${esc(nev)}</div></div></div>`; }).join("");
   pdfNyit(`Bérelszámolás – ${perLabel(p)}`,body);
 };
