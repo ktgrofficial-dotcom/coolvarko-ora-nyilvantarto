@@ -338,7 +338,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.19.1";
+const VERZIO = "3.19.2";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -1115,19 +1115,30 @@ window.foVege = d => { const b=beosztas(S.form); S.form.idoVege=idoLep(b.vege,d)
 window.alapInd = d => oraBeallit({reggel:idoLep(oraCfg().reggel,d)});
 window.alapVege = d => oraBeallit({delutan:idoLep(oraCfg().delutan,d)});
 function beosztasKartya(f, b){
-  const c=oraCfg();
-  return `<div class="card"><div class="h2" style="margin-bottom:4px">Munkaidő</div>
-    <div class="sub" style="font-size:12.5px;margin-bottom:12px">Az utazás az indulástól a térkép szerinti érkezésig tart, onnan munkaidő a munka végéig.</div>
-    <div class="r2"><div class="fld"><label class="lbl">Indulás (${esc(alapHely())})</label>${idoValaszto(b.ind,"foInd")}</div>
+  const c=oraCfg(), R=Number(c.rendesOra)||8, F=Number(c.szunetFelett)||6;
+  const autok=(f.autok||[]).filter(a=>a.sofor||(a.utasok||[]).length);
+  const sajatIdos=a=>a.indulIdo||a.erkIdo||a.vegeIdo||!helyAlap(autoHely(a));
+  const kulon=autok.filter(sajatIdos), kulonNev=new Set(kulon.flatMap(a=>[a.sofor,...(a.utasok||[])]).filter(Boolean));
+  const alapNevek=Object.keys(f.tagok||{}).filter(n=>!kulonNev.has(n));   // a napi alapidő szerint számolók
+  const sor=(cim,nevek,ind,erk,vege,gps)=>{ const o=Math.max(0.25,Math.round((hmPerc(vege)-erk)/15)/4);
+    return `<div class="li" style="padding:8px 0"><div class="grow"><div class="main-t" style="font-size:13.5px">${cim}${nevek.length?` <span class="muted" style="font-weight:500">· ${esc(nevek.join(", "))}</span>`:""}</div>
+      <div class="sub-t">${ind?`indulás ${esc(ind)} → `:""}érkezés ${percHm(erk)} · munka ${percHm(erk)}–${esc(vege)}${gps?" (GPS)":""}</div></div><div class="num" style="font-weight:800;white-space:nowrap">${ora(o)}</div></div>`; };
+  let lista="";
+  if(f.projekt && b.van){
+    if(alapNevek.length){ const kocsiban=new Set(autok.flatMap(a=>[a.sofor,...(a.utasok||[])]).filter(Boolean)), autoNelkul=autok.length && alapNevek.every(n=>!kocsiban.has(n));
+      lista+=sor(autoNelkul?"Autó nélkül":`${ic("pin","sm")} ${esc(alapHely())}`, kulon.length?alapNevek:[], autoNelkul?"":b.ind, hmPerc(b.erk), b.vege); }
+    kulon.forEach(a=>{ lista+=sor(`${ic("car","sm")} ${esc(autoNev(autoById(a.auto)))}`, [a.sofor,...(a.utasok||[])].filter(Boolean), `${a.indulIdo||b.ind}${helyAlap(autoHely(a))?"":", "+autoHely(a)}`, autoErk(f,a,b), autoVege(a,b), a._gps&&!a._gpsKez); });
+  }
+  const ebed=c.szunetBe?`Ebéd: ${c.szunetPerc} perc levonva a ${F} óránál hosszabb napokból (a fenti órák ebéddel együtt).`:"";
+  const utTul=c.tuloraAlap==="utazassal"&&f.projekt&&b.van&&alapNevek.length?(()=>{ const jel=(hmPerc(b.haza)-hmPerc(b.ind))/60, sz=c.szunetBe&&(c.szunetAlap==="osszes"?jel:b.ora)>F?(Number(c.szunetPerc)||0)/60:0, tot=jel-sz;
+    return `Utazással együtt (${esc(b.ind)}–${b.haza}): ${ora(Math.round(tot*4)/4)}${tot>R+0.01?`, ebből ${ora(Math.round((tot-R)*4)/4)} túlóra`:""}.`; })():"";
+  return `<div class="card"><div class="h2" style="margin-bottom:10px">Munkaidő</div>
+    <div class="r2">${alapNevek.length||!kulon.length?`<div class="fld"><label class="lbl">Indulás – ${esc(alapHely())}</label>${idoValaszto(b.ind,"foInd")}</div>`:""}
       <div class="fld"><label class="lbl">Munka vége</label>${idoValaszto(b.vege,"foVege")}</div></div>
     ${!f.projekt?`<div class="sub" style="font-size:12.5px">Válassz projektet, és kiszámolom az érkezést.</div>`
       :!b.van?`<div class="hint warn">${ic("alert")}<div>Ennél a projektnél még nincs menetidő, ezért az indulástól számolom a munkaidőt.</div></div>`
-      :`<div class="sub" style="font-size:13px;line-height:1.6">Érkezés kb. <b>${b.erk}</b> (${percTxt(b.oda)} út) · munkaidő <b>${b.erk}–${esc(b.vege)} = ${ora(b.ora)}</b> · hazaérkezés kb. ${b.haza}${c.tuloraAlap==="utazassal"?(()=>{ const jel=(hmPerc(b.haza)-hmPerc(b.ind))/60, R=Number(c.rendesOra)||8, F=Number(c.szunetFelett)||6, sz=c.szunetBe&&(c.szunetAlap==="osszes"?jel:b.ora)>F?(Number(c.szunetPerc)||0)/60:0, tot=jel-sz; return `<br/>Munkaidő utazással: <b>${esc(b.ind)}–${b.haza}</b>${sz?` − ${Math.round(sz*60)} perc ebéd`:""} = <b>${ora(Math.round(tot*4)/4)}</b>${tot>R+0.01?`, ebből ${ora(Math.round((tot-R)*4)/4)} túlóra`:", túlóra nincs"}`; })():""}</div>`}
-    ${c.szunetBe&&b.ora>(Number(c.szunetFelett)||6)?`<div class="sub" style="font-size:12.5px;margin-top:4px">Ebből ${c.szunetPerc} perc ebédszünet levonódik.</div>`:""}
-    ${(()=>{ if(!f.projekt) return ""; const L=(f.autok||[]).filter(a=>(a.sofor||(a.utasok||[]).length) && (a.indulIdo || a.erkIdo || a.vegeIdo || !helyAlap(autoHely(a)))); if(!L.length) return "";
-      return L.map(a=>{ const erk=autoErk(f,a,b), nevek=[a.sofor,...(a.utasok||[])].filter(Boolean);
-        return `<div class="sub" style="font-size:12.5px;margin-top:6px">${ic("car","sm")} <b>${esc(autoNev(autoById(a.auto)))}</b> (${esc(nevek.join(", "))}): indulás ${esc(a.indulIdo||b.ind)} – ${esc(autoHely(a))}, érkezés ${a.erkIdo?"":"kb. "}<b>${percHm(erk)}</b> · munkaidő ${percHm(erk)}–${esc(autoVege(a,b))}${a._gps&&!a._gpsKez?" (GPS szerint)":""}.</div>`; }).join(""); })()}
-    <div class="sub" style="font-size:12.5px;margin-top:6px">Ha valaki korábban ment el, a nevénél állítsd át az óráit.</div>
+      :`<div class="list">${lista}</div>`}
+    ${ebed||utTul?`<div class="sub" style="font-size:12px;margin-top:6px">${[utTul,ebed].filter(Boolean).join(" ")}</div>`:""}
     ${(f.idoInd&&f.idoInd!==c.reggel)||(f.idoVege&&f.idoVege!==c.delutan)?`<button class="btn g sm" style="margin-top:8px" onclick="S.form.idoInd='';S.form.idoVege='';render()">Vissza az alapra (${esc(c.reggel)} – ${esc(c.delutan)})</button>`:""}
   </div>`;
 }
@@ -1187,7 +1198,8 @@ function utazasKartya(p){
   let info;
   if(!o.projekt) info="Előbb válassz projektet";
   else if(!prjVanIdo(prj)) info=`<span style="color:var(--amb)">Ennél a projektnél még nincs menetidő${isAdmin()?" – add meg a Projekteknél":""}</span>`;
-  else info=`${esc(oraCfg().indulas)} ⇄ ${esc(prj.nev)}: ${ovTxt(prj)} · elszámolva <b>${ora(ido)}</b> (${kerTxt()})`;
+  else if(val.length && val.every(a=>!helyAlap(autoHely(a)))) info=`Menetidő autónként, az indulási hely szerint`;
+  else info=`${esc(alapHely())} ⇄ ${esc(prj.nev)}: ${ovTxt(prj)} · <b>${ora(ido)}</b>`;
   let h=`<div class="card-h"><div><div class="h2">Utazás</div><div class="sub">${info}</div></div></div>`;
   if(p==="edit" && o.utIdo!=null && prj && Math.abs(o.utIdo-friss)>1e-9)
     h+=`<div class="hint warn" style="margin-bottom:10px">${ic("info")}<div>A bejegyzés ${ora(o.utIdo)} utazási időt rögzített, a projekt mostani menetideje szerint ${ora(friss)} lenne. <a href="#" style="color:var(--acc-t);font-weight:700" onclick="S.edit.utIdo=null;render();return false">Frissítés</a></div></div>`;
@@ -1199,11 +1211,10 @@ function utazasKartya(p){
     h+=`<div class="utbox"><div class="row" style="justify-content:space-between;margin-bottom:8px"><div style="font-weight:800;font-size:14.5px">${ic("car","sm")} ${esc(autoNev(autoById(a.auto)))}</div>${vanSajat(a.auto)?`<button class="btn g sm" onclick="autoTog('${p}','${a.auto}')">${ic("x","sm")} Eltávolítás</button>`:""}</div>
       ${gpsSor(p,o,a,ci)}
       ${utHelySor(p,o,a,ci,prj)}
-      <label class="lbl">Ki vezetett?</label>
+      <label class="lbl">Ki vezetett?${!sof.length?` <span class="muted" style="font-weight:500">– jogosítvány senkinél nincs bejelölve</span>`:""}</label>
       <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${sofLista.map(n=>`<button class="chip ${a.sofor===n&&!a.soforMashol?"on":""}" onclick="utSofor('${p}',${ci},${tagok.indexOf(n)})">${esc(n)}</button>`).join("")}<button class="chip ${a.soforMashol?"on":""}" onclick="utMashol('${p}',${ci})">Másik projekten dolgozó</button></div>
       ${a.soforMashol?`<div class="fld" style="margin:-2px 0 10px"><select class="inp" onchange="crewObj('${p}').autok[${ci}].sofor=this.value;render()"><option value="">— ki vezetett? (nem kötelező) —</option>${S.munkasok.filter(m=>m.aktiv!==false&&m.jogsi&&o.tagok[m.nev]==null).sort((x,y)=>x.nev.localeCompare(y.nev,"hu")).map(m=>`<option ${a.sofor===m.nev?"selected":""}>${esc(m.nev)}</option>`).join("")}</select>
         <div class="sub" style="font-size:12px;margin-top:4px">Ha egy autó több építkezésre vitte a csapatot: a vezető a saját projektjénél kapja a sofőrdíjat, itt csak az utasok kapnak utasdíjat.</div></div>`:""}
-      ${!sof.length?`<div class="sub" style="font-size:12px;margin:-4px 0 10px;color:var(--amb)">A csapatban senkinél nincs bejelölve jogosítvány (Munkavállalók).</div>`:""}
       ${vanSajat(a.auto)&&a.sofor&&!a.soforMashol?(()=>{ const m=munkas(a.sofor), L=sajatAutokOf(m), mi=S.munkasok.indexOf(m);
         let x=`<label class="lbl">Melyik autójával?</label><div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${L.map(c=>`<button class="chip ${a.sajatAuto===c.id?"on":""}" onclick="crewObj('${p}').autok[${ci}].sajatAuto='${c.id}';render()">${esc(sajatAutoNev(c))}</button>`).join("")}${m?`<button class="chip" onclick="sajatAutoUj(${mi},'${p}',${ci})">${ic("plus","sm")} ${L.length?"Másik autó":"Autó megadása"}</button>`:""}</div>`;
         if(!L.length) return x+`<div class="hint warn" style="margin-bottom:10px">${ic("car")}<div>${esc(a.sofor)} még nem adta meg a saját autóját. Első alkalommal kell: típus, üzemanyag, hengerűrtartalom (rendszám nem kötelező).</div></div>`;
@@ -1214,7 +1225,7 @@ function utazasKartya(p){
       <div class="row" style="flex-wrap:wrap;gap:6px">${tagok.filter(n=>n!==a.sofor).map(n=>`<button class="chip ${(a.utasok||[]).includes(n)?"on":""}" onclick="utUtas('${p}',${ci},${tagok.indexOf(n)})">${esc(n)}</button>`).join("")||`<span class="muted" style="font-size:13px">Nincs több ember</span>`}</div>
     </div>`;
   });
-  if(val.length) h+=`<div class="sub" style="font-size:12.5px;margin-top:4px">${nem.length?`Nincs autóhoz rendelve: <b>${esc(nem.join(", "))}</b> – nekik nincs utazási díj.`:"Mindenki autóhoz van rendelve."}</div>`;
+  if(val.length) h+=`<div class="sub" style="font-size:12.5px;margin-top:4px">${nem.length?`Autó nélkül: <b>${esc(nem.join(", "))}</b> – nincs utazási díj.`:""}</div>`;
   else h+=`<div class="sub" style="font-size:12.5px">Válaszd ki a céges autót, vagy ha valaki a saját autójával ment, a „Saját autóval” gombot. Ha senkinek nem jár utazási díj, hagyd üresen.</div>`;
   return h;
 }
@@ -1261,7 +1272,8 @@ function utHelySor(p,o,a,ci,prj){
   if(prj){ const c=oraCfg(), vanTerkep=(c.terkep==="ors"&&c.orsKey)||(c.terkep==="google"&&c.googleKey);
     uniq([hely,...tagok.map(tagHely)]).filter(x=>!helyAlap(x)).forEach((hx,hi)=>{ const u=prjHelyUt(prj,hx), pk=prj.id+"|"+helyKulcs(hx), pr=S._utProba?.[pk], id=`${ci}_${hi}`, ki=tagok.filter(n=>helyKulcs(tagHely(n))===helyKulcs(hx));
       const q=x=>esc(x).replace(/'/g,"\\'");
-      if(u) h+=`<div class="sub" style="font-size:12.5px;margin:-2px 0 8px">${esc(hx)}${ki.length?` (${esc(ki.join(", "))})`:""} ⇄ projekt: ${percTxt(u.oda)} oda, ${percTxt(u.vissza)} vissza → utazás <b>${ora(utIdoOV(u.oda,u.vissza,c.kerekites))}</b>${u.kezi?" (kézzel megadva)":""}</div>`;
+      const pk2=m=>{ m=Math.round(Number(m)||0); return m>=60?`${Math.floor(m/60)}:${pad2(m%60)}`:`${m} perc`; };
+      if(u) h+=`<div class="sub" style="font-size:12.5px;margin:-2px 0 6px">${ki.length?esc(ki.join(", ")):esc(hx)}: oda ${pk2(u.oda)}, vissza ${pk2(u.vissza)} → <b>${ora(utIdoOV(u.oda,u.vissza,c.kerekites))}</b> utazás${u.kezi?" (kézi)":""}</div>`;
       else if(pr?.busy) h+=`<div class="sub" style="font-size:12.5px;margin:-2px 0 8px">${esc(hx)}: menetidő lekérése…</div>`;
       else { if(vanTerkep && !pr) setTimeout(()=>utHelyLeker(prj.nev,hx),0);
         h+=`<div class="hint warn" style="margin:0 0 10px">${ic("alert")}<div>${pr?.hiba?`A térkép nem adott menetidőt (${esc(pr.hiba)}). `:""}Add meg a menetidőt <b>${esc(hx)}</b> ⇄ ${esc(prj.nev)} között (egyszer kell, utána a projektnél megmarad):
@@ -1273,7 +1285,7 @@ function utHelySor(p,o,a,ci,prj){
 }
 window.utIndul = (p,ci,d) => { const o=crewObj(p), a=o.autok[ci]; if(!a) return; const b=beosztas(o); a.indulIdo=idoLep(a.indulIdo||b.ind,d); a._gpsKez=true; render(); };
 function helyValaszto(p,ci,a,helyek){ if(helyek.length<2) return "";
-  return `<div class="row" style="flex-wrap:wrap;gap:6px;margin:-2px 0 10px">${helyek.map((x,i)=>`<button class="chip ${helyKulcs(autoHely(a))===helyKulcs(x)?"on":""}" onclick="utHonnan('${p}',${ci},${i})">${esc(x)}</button>`).join("")}</div>`; }
+  return `<label class="lbl">Honnan indult az autó?</label><div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 10px">${helyek.map((x,i)=>`<button class="chip ${helyKulcs(autoHely(a))===helyKulcs(x)?"on":""}" onclick="utHonnan('${p}',${ci},${i})">${esc(x)}</button>`).join("")}</div>`; }
 window.utHonnan = (p,ci,i) => { const o=crewObj(p), a=o.autok[ci]; if(!a) return; const helyek=uniq([alapHely(),...[a.sofor,...(a.utasok||[])].filter(Boolean).map(tagHely)]); a.honnan=helyek[i]||""; render(); };
 window.autoTog = (p,id) => {
   const o=crewObj(p); o.autok=o.autok||[];
