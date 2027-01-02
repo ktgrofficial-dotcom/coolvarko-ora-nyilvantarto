@@ -335,7 +335,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--s2)}
 <script>
 "use strict";
 // ═══════════════ ALAPOK ═══════════════
-const VERZIO = "3.18.1";
+const VERZIO = "3.18.2";
 const S = {
   ready:false, user:null, view:"rogzit", online:navigator.onLine,
   naplo:[], projektek:[], munkasok:[], modositasok:[], adminPin:"1234", kulcsok:{}, kulcsEv:null,
@@ -2953,8 +2953,9 @@ function ellenorzoKartya(){
   const c=ellenorzes(), okDb=eredm.filter(r=>r.ok).length;
   return `<div class="card" style="grid-column:1/-1"><div class="card-h"><div><div class="h2">Számítás ellenőrzése</div><div class="sub">Beépített próbaszámítások kézzel ellenőrzött eredményekkel, és a teljes napló önellenőrzése.</div></div>
       <span class="badge ${okDb===eredm.length&&c.ok?"g":"r"}">${okDb===eredm.length&&c.ok?"Minden rendben":"Eltérés!"}</span></div>
-    <table class="calc">${eredm.map(r=>`<tr><td>${r.ok?`<span style="color:var(--acc-t)">✓</span>`:`<span style="color:var(--red)">✗</span>`} ${esc(r.nev)}${r.ok?"":`<div class="m">várt: ${r.v}, kapott: ${r.x}</div>`}</td><td>${Number.isFinite(r.x)?r.x.toLocaleString("hu-HU"):"hiba"}</td></tr>`).join("")}
-      <tr class="t"><td>Napló önellenőrzés (${c.sorok} tétel)</td><td>${c.ok?"rendben":`${c.hibak.length} eltérés`}</td></tr></table></div>`;
+    ${(()=>{ const nyit=!!S.ellNyit, lat=nyit?eredm:eredm.filter(r=>!r.ok);
+      return `<div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin:2px 0 ${lat.length||nyit?8:0}px"><div class="sub" style="font-size:13px">${okDb}/${eredm.length} próbaszámítás egyezik · napló önellenőrzés (${c.sorok} tétel): ${c.ok?"rendben":`${c.hibak.length} eltérés`}</div><button class="btn g sm" onclick="S.ellNyit=!S.ellNyit;render()">${nyit?"Összecsukás":"Részletek"}</button></div>`+(lat.length||nyit?`<table class="calc">${lat.map(r=>`<tr><td>${r.ok?`<span style="color:var(--acc-t)">✓</span>`:`<span style="color:var(--red)">✗</span>`} ${esc(r.nev)}${r.ok?"":`<div class="m">várt: ${r.v}, kapott: ${r.x}</div>`}</td><td>${Number.isFinite(r.x)?r.x.toLocaleString("hu-HU"):"hiba"}</td></tr>`).join("")}
+      ${nyit?`<tr class="t"><td>Napló önellenőrzés (${c.sorok} tétel)</td><td>${c.ok?"rendben":`${c.hibak.length} eltérés`}</td></tr>`:""}</table>`:""); })()}</div>`;
 }
 
 // ═══════════════ PDF-EK ═══════════════
